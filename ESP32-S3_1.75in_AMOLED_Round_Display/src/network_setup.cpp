@@ -448,8 +448,8 @@ void save_preferences() {
             Serial.printf("[DEBUG] prefs[%s] = '%s'\n", key.c_str(), v.c_str());
         }
         String vs = preferences.getString("ssid", "<missing>");
-        String vp = preferences.getString("password", "<missing>");
-        Serial.printf("[DEBUG] prefs saved SSID='%s' PASSWORD='%s'\n", vs.c_str(), vp.c_str());
+        bool hasPw = preferences.getString("password", "").length() > 0;
+        Serial.printf("[DEBUG] prefs saved SSID='%s' PASSWORD=%s\n", vs.c_str(), hasPw ? "(set)" : "(none)");
         preferences.end();
     } else {
         Serial.println("[DEBUG] preferences.begin(SETTINGS_NAMESPACE, true) failed for verification");
@@ -1281,7 +1281,11 @@ void handle_network_page() {
             " <button type='button' id='scanBtn' onclick='scanWifi()' style='padding:6px 12px;cursor:pointer'>Scan</button>"
             "</div>";
     html += "<div id='scanResults' style='margin:0 0 10px 148px;display:none'></div>";
-    html += "<div class='form-row'><label>Password:</label><input name='password' type='password' value='" + saved_password + "'></div>";
+    // Never send the saved password back to the browser. Blank = keep the current one
+    // (see handle_save_wifi).
+    html += "<div class='form-row'><label>Password:</label><input name='password' type='password' autocomplete='new-password' placeholder='"
+            + String(saved_password.length() ? "(unchanged)" : "(none)") + "'></div>";
+    html += "<div class='form-row'><label></label><small style='color:#666'>Leave blank to keep the current password. To join an open network with no password, change the SSID and leave this blank.</small></div>";
     html += "<div class='form-row'><label>SignalK Server:</label><input name='signalk_ip' type='text' value='" + saved_signalk_ip + "'></div>";
     html += "<div class='form-row'><label>SignalK Port:</label><input name='signalk_port' type='number' value='" + String(saved_signalk_port) + "'></div>";
     html += "<div class='form-row'><label>ESP32 Hostname:</label><input name='hostname' type='text' value='" + saved_hostname + "'></div>";
@@ -1328,8 +1332,12 @@ void handle_network_page() {
 
 void handle_save_wifi() {
     if (config_server.method() == HTTP_POST) {
-        saved_ssid = config_server.arg("ssid");
-        saved_password = config_server.arg("password");
+        String newSsid = config_server.arg("ssid");
+        String newPw = config_server.arg("password");
+        // The page never shows the saved password, so a blank box means "keep it",
+        // unless the SSID changed (then blank means an open network).
+        if (newPw.length() > 0 || newSsid != saved_ssid) saved_password = newPw;
+        saved_ssid = newSsid;
         saved_signalk_ip = config_server.arg("signalk_ip");
         saved_signalk_port = config_server.arg("signalk_port").toInt();
         saved_hostname = config_server.arg("hostname");
