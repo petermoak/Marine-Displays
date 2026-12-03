@@ -83,13 +83,8 @@ bool apply_background_for_screen(int s) {
         return true;
     }
     lv_obj_clear_flag(bg, LV_OBJ_FLAG_HIDDEN);
-    if (path && path[0] != '\0') {
-        lv_img_set_src(bg, path);
-    } else {
-        const void *fb = get_fallback_bg_for_screen(s);
-        if (fb) lv_img_set_src(bg, fb);
-        else lv_img_set_src(bg, NULL);
-    }
+    const void *src = builtin_img_resolve(path);   // built-in face (or SD file if a card is present)
+    lv_img_set_src(bg, src ? src : get_fallback_bg_for_screen(s));
     lv_obj_invalidate(bg);
     return true;
 }
@@ -102,15 +97,15 @@ bool apply_icons_for_screen(int s) {
     if (top) {
         const char *p = screen_configs[s].icon_paths[0];
         ESP_LOGW("ICON_HOTUPDATE", "[TOP] screen=%d icon_path='%s' len=%d", s, (p ? p : "NULL"), (p ? strlen(p) : -1));
-        if (p && p[0] != '\0') {
+        const void *ic = builtin_img_resolve(p);   // NULL if empty or not available
+        if (ic) {
             ESP_LOGW("ICON_HOTUPDATE", "[TOP] Setting source: '%s'", p);
-            lv_img_set_src(top, p);
+            lv_img_set_src(top, ic);
             lv_obj_set_style_img_opa(top, LV_OPA_COVER, 0);
             lv_obj_clear_flag(top, LV_OBJ_FLAG_HIDDEN);
             ESP_LOGW("ICON_HOTUPDATE", "[TOP] Icon shown, opa=COVER, hidden=false");
         } else {
-            ESP_LOGW("ICON_HOTUPDATE", "[TOP] Icon path empty - setting to transparent/hidden");
-            lv_img_set_src(top, NULL);
+            ESP_LOGW("ICON_HOTUPDATE", "[TOP] No icon to show - setting to transparent/hidden");
             lv_obj_set_style_img_opa(top, LV_OPA_TRANSP, 0);
             lv_obj_add_flag(top, LV_OBJ_FLAG_HIDDEN);
             ESP_LOGW("ICON_HOTUPDATE", "[TOP] Icon hidden, opa=TRANSP, hidden=true");
@@ -122,21 +117,20 @@ bool apply_icons_for_screen(int s) {
         // Respect per-screen show_bottom flag: hide bottom icon if disabled
         if (!screen_configs[s].show_bottom) {
             ESP_LOGW("ICON_HOTUPDATE", "[BOT] screen=%d show_bottom=false - hiding", s);
-            lv_img_set_src(bot, NULL);
             lv_obj_set_style_img_opa(bot, LV_OPA_TRANSP, 0);
             lv_obj_add_flag(bot, LV_OBJ_FLAG_HIDDEN);
         } else {
             const char *p = screen_configs[s].icon_paths[1];
             ESP_LOGW("ICON_HOTUPDATE", "[BOT] screen=%d show_bottom=true icon_path='%s' len=%d", s, (p ? p : "NULL"), (p ? strlen(p) : -1));
-            if (p && p[0] != '\0') {
+            const void *ic = builtin_img_resolve(p);   // NULL if empty or not available
+            if (ic) {
                 ESP_LOGW("ICON_HOTUPDATE", "[BOT] Setting source: '%s'", p);
-                lv_img_set_src(bot, p);
+                lv_img_set_src(bot, ic);
                 lv_obj_set_style_img_opa(bot, LV_OPA_COVER, 0);
                 lv_obj_clear_flag(bot, LV_OBJ_FLAG_HIDDEN);
                 ESP_LOGW("ICON_HOTUPDATE", "[BOT] Icon shown, opa=COVER, hidden=false");
             } else {
-                ESP_LOGW("ICON_HOTUPDATE", "[BOT] Icon path empty - setting to transparent/hidden");
-                lv_img_set_src(bot, NULL);
+                ESP_LOGW("ICON_HOTUPDATE", "[BOT] No icon to show - setting to transparent/hidden");
                 lv_obj_set_style_img_opa(bot, LV_OPA_TRANSP, 0);
                 lv_obj_add_flag(bot, LV_OBJ_FLAG_HIDDEN);
                 ESP_LOGW("ICON_HOTUPDATE", "[BOT] Icon hidden, opa=TRANSP, hidden=true");

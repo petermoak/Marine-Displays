@@ -22,6 +22,7 @@
 #include <FS.h>
 #include <SPIFFS.h>
 #include <SD_MMC.h>
+#include "builtin_assets.h"
 
 // ...existing code...
 
@@ -142,6 +143,28 @@ void handle_toggle_test_mode();
 void handle_test_gauge();
 void handle_nvs_test();
 void handle_set_screen();
+// <option> entries for the images built into the firmware. A saved old SD path
+// (e.g. S:/assets/Rev_Fuel.bin) selects the built-in image with the same name.
+static bool names_builtin(const String &saved) {
+    const void *src = builtin_img_resolve(saved.c_str());
+    for (int i = 0; i < builtin_asset_count; ++i) if (src == builtin_assets[i].dsc) return true;
+    return false;
+}
+
+static void add_builtin_options(String &html, builtin_kind_t kind, const String &saved) {
+    const void *savedSrc = builtin_img_resolve(saved.c_str());
+    for (int i = 0; i < builtin_asset_count; ++i) {
+        if (builtin_assets[i].kind != kind) continue;
+        String name = builtin_assets[i].name;
+        String label = name;
+        label.replace("_", " ");
+        if (kind == BUILTIN_ICON) label.replace(" Icon", "");
+        html += "<option value='" + String(BUILTIN_PREFIX) + name + "'";
+        if (savedSrc == builtin_assets[i].dsc) html += " selected='selected'";
+        html += ">" + String(kind == BUILTIN_FACE ? "Gauge: " : "") + label + "</option>";
+    }
+}
+
 void handle_gauges_screen();
 // Device settings handlers
 void handle_device_page();
@@ -916,13 +939,14 @@ void handle_gauges_screen() {
             html += ">" + String(bgcols[ci].n) + "</option>";
         }
     }
-    for (const auto& b : g_bgFiles) {
+    add_builtin_options(html, BUILTIN_FACE, savedBg);
+    for (const auto& b : g_bgFiles) {   // SD card files (only if a card is present)
         String bNorm = b;
         bNorm.toLowerCase();
         bNorm.replace("S://", "S:/");
         while (bNorm.indexOf("//") != -1) bNorm.replace("//", "/");
         html += "<option value='" + b + "'";
-        if (bNorm == savedBgNorm && savedBg.length() > 0) html += " selected='selected'";
+        if (bNorm == savedBgNorm && savedBg.length() > 0 && !names_builtin(savedBg)) html += " selected='selected'";
         html += ">" + b + "</option>";
     }
     html += "</select></label></div>";
@@ -966,13 +990,14 @@ void handle_gauges_screen() {
         html += "<option value=''";
         if (savedIcon.length() == 0) html += " selected='selected'";
         html += ">None</option>";
-        for (const auto& icon : g_iconFiles) {
+        add_builtin_options(html, BUILTIN_ICON, savedIcon);
+        for (const auto& icon : g_iconFiles) {   // SD card files (only if a card is present)
             String iconNorm = icon;
             iconNorm.toLowerCase();
             iconNorm.replace("S://", "S:/");
             while (iconNorm.indexOf("//") != -1) iconNorm.replace("//", "/");
             html += "<option value='" + icon + "'";
-            if (iconNorm == savedIconNorm && savedIcon.length() > 0) html += " selected='selected'";
+            if (iconNorm == savedIconNorm && savedIcon.length() > 0 && !names_builtin(savedIcon)) html += " selected='selected'";
             html += ">" + icon + "</option>";
         }
         html += "</select></label></div>";

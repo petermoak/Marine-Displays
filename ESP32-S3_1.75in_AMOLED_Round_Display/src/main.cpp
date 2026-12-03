@@ -33,6 +33,7 @@ void show_fallback_error_screen_if_needed();
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "rgb565_decoder.h"  // Custom decoder for binary RGB565 images
+#include "builtin_assets.h"
 
 // External UI elements (per-screen icons are declared in ui_ScreenN.h via ui.h)
 
@@ -461,7 +462,8 @@ void setup() {
     
     // SD Card (must be initialized before LVGL to load images)
     SD_Init();
-    Serial.println("SD card initialized");
+    Serial.println(SD_MMC.cardType() != CARD_NONE ? "SD card mounted"
+                                                  : "No SD card: using built-in images");
     Serial.flush();
     
     // Load persisted preferences BEFORE initializing the UI so dynamic image paths
@@ -473,7 +475,8 @@ void setup() {
 
     // Initialize RGB565 binary image decoder (fast loading, no PNG decode overhead)
     rgb565_decoder_init();
-    Serial.println("RGB565 decoder initialized");
+    builtin_assets_init();   // compressed built-in gauge faces
+    Serial.println("Image decoders initialized");
     Serial.flush();
 
     ui_init();  // Load SquareLine UI

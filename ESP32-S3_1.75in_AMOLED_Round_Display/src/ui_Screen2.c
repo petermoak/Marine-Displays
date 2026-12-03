@@ -67,8 +67,7 @@ ui_Screen2 = lv_obj_create(NULL);
 lv_obj_clear_flag( ui_Screen2, LV_OBJ_FLAG_SCROLLABLE );    /// Flags
 
     ui_RevFuel = lv_img_create(ui_Screen2);
-    if (screen_configs[1].background_path[0] != '\0' && strncmp(screen_configs[1].background_path, "color:", 6) != 0) lv_img_set_src(ui_RevFuel, screen_configs[1].background_path);
-    else lv_img_set_src(ui_RevFuel, &ui_img_default_png); // Use embedded default background
+    { const void *bg = builtin_img_resolve(screen_configs[1].background_path); lv_img_set_src(ui_RevFuel, bg ? bg : &ui_img_default_png); } // built-in face, or the embedded default
 lv_obj_set_width( ui_RevFuel, LV_SIZE_CONTENT);  /// 669
 lv_obj_set_height( ui_RevFuel, LV_SIZE_CONTENT);   /// 669
 lv_obj_set_align( ui_RevFuel, LV_ALIGN_CENTER );
@@ -78,8 +77,7 @@ lv_obj_clear_flag( ui_RevFuel, LV_OBJ_FLAG_SCROLLABLE );    /// Flags
 
     // Top icon (dynamic)
     ui_TopIcon2 = lv_img_create(ui_Screen2);
-    if (screen_configs[1].icon_paths[0][0] != '\0') lv_img_set_src(ui_TopIcon2, screen_configs[1].icon_paths[0]);
-    else lv_img_set_src(ui_TopIcon2, NULL);
+    { const void *ic = builtin_img_resolve(screen_configs[1].icon_paths[0]); if (ic) lv_img_set_src(ui_TopIcon2, ic); }
     _ui_apply_icon_style(ui_TopIcon2, 1, 0);
     lv_obj_set_width(ui_TopIcon2, LV_SIZE_CONTENT);
     lv_obj_set_height(ui_TopIcon2, LV_SIZE_CONTENT);
@@ -92,8 +90,7 @@ lv_obj_clear_flag( ui_RevFuel, LV_OBJ_FLAG_SCROLLABLE );    /// Flags
 
     // Bottom icon (dynamic)
     ui_BottomIcon2 = lv_img_create(ui_Screen2);
-    if (screen_configs[1].icon_paths[1][0] != '\0') lv_img_set_src(ui_BottomIcon2, screen_configs[1].icon_paths[1]);
-    else lv_img_set_src(ui_BottomIcon2, NULL);
+    { const void *ic = builtin_img_resolve(screen_configs[1].icon_paths[1]); if (ic) lv_img_set_src(ui_BottomIcon2, ic); }
     _ui_apply_icon_style(ui_BottomIcon2, 1, 1);
     lv_obj_set_width(ui_BottomIcon2, LV_SIZE_CONTENT);
     lv_obj_set_height(ui_BottomIcon2, LV_SIZE_CONTENT);

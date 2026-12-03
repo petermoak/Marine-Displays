@@ -67,8 +67,7 @@ ui_Screen3 = lv_obj_create(NULL);
 lv_obj_clear_flag( ui_Screen3, LV_OBJ_FLAG_SCROLLABLE );    /// Flags
 
     ui_TempExhaust = lv_img_create(ui_Screen3);
-    if (screen_configs[2].background_path[0] != '\0' && strncmp(screen_configs[2].background_path, "color:", 6) != 0) lv_img_set_src(ui_TempExhaust, screen_configs[2].background_path);
-    else lv_img_set_src(ui_TempExhaust, &ui_img_default_png); // Use embedded default background
+    { const void *bg = builtin_img_resolve(screen_configs[2].background_path); lv_img_set_src(ui_TempExhaust, bg ? bg : &ui_img_default_png); } // built-in face, or the embedded default
 lv_obj_set_width( ui_TempExhaust, LV_SIZE_CONTENT);  /// 669
 lv_obj_set_height( ui_TempExhaust, LV_SIZE_CONTENT);   /// 669
 lv_obj_set_align( ui_TempExhaust, LV_ALIGN_CENTER );
@@ -78,8 +77,7 @@ lv_obj_clear_flag( ui_TempExhaust, LV_OBJ_FLAG_SCROLLABLE );    /// Flags
 
     // Top icon (dynamic)
     ui_TopIcon3 = lv_img_create(ui_Screen3);
-    if (screen_configs[2].icon_paths[0][0] != '\0') lv_img_set_src(ui_TopIcon3, screen_configs[2].icon_paths[0]);
-    else lv_img_set_src(ui_TopIcon3, NULL);
+    { const void *ic = builtin_img_resolve(screen_configs[2].icon_paths[0]); if (ic) lv_img_set_src(ui_TopIcon3, ic); }
     _ui_apply_icon_style(ui_TopIcon3, 2, 0);
     lv_obj_set_width(ui_TopIcon3, LV_SIZE_CONTENT);
     lv_obj_set_height(ui_TopIcon3, LV_SIZE_CONTENT);
@@ -92,8 +90,7 @@ lv_obj_clear_flag( ui_TempExhaust, LV_OBJ_FLAG_SCROLLABLE );    /// Flags
 
     // Bottom icon (dynamic)
     ui_BottomIcon3 = lv_img_create(ui_Screen3);
-    if (screen_configs[2].icon_paths[1][0] != '\0') lv_img_set_src(ui_BottomIcon3, screen_configs[2].icon_paths[1]);
-    else lv_img_set_src(ui_BottomIcon3, NULL);
+    { const void *ic = builtin_img_resolve(screen_configs[2].icon_paths[1]); if (ic) lv_img_set_src(ui_BottomIcon3, ic); }
     _ui_apply_icon_style(ui_BottomIcon3, 2, 1);
     lv_obj_set_width(ui_BottomIcon3, LV_SIZE_CONTENT);
     lv_obj_set_height(ui_BottomIcon3, LV_SIZE_CONTENT);

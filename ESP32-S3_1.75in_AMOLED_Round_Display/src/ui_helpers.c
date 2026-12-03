@@ -5,6 +5,7 @@
 
 #include "ui_helpers.h"
 #include "screen_config_c_api.h"
+#include "builtin_assets.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -289,9 +290,10 @@ void _ui_apply_icon_style(lv_obj_t *img, int screen, int gauge)
    const char *icon_path = screen_configs[screen].icon_paths[gauge];
    ESP_LOGW(TAG_UI_HELPERS, "[ICON INIT] screen=%d gauge=%d path='%s'", screen, gauge, (icon_path ? icon_path : "NULL"));
 
-   // If no icon path is configured, keep hidden — do NOT call lv_img_set_src(NULL)
-   // every cycle as this floods the log with "unknown type" warnings each frame.
-   if (!icon_path || icon_path[0] == '\0') {
+   // If no icon is configured, or it can't be found (no built-in of that name and no
+   // SD card), keep hidden. Do NOT call lv_img_set_src(NULL): that floods the log with
+   // "unknown type" warnings.
+   if (!builtin_img_resolve(icon_path)) {
       lv_obj_set_style_img_opa(img, LV_OPA_TRANSP, LV_PART_MAIN);
       lv_obj_add_flag(img, LV_OBJ_FLAG_HIDDEN);
       return;

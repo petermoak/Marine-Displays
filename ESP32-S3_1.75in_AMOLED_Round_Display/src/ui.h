@@ -31,6 +31,7 @@ extern "C" {
 #endif
 
 #include "ui_helpers.h"
+#include "builtin_assets.h"
 #include "ui_events.h"
 
 ///////////////////// SCREENS ////////////////////
