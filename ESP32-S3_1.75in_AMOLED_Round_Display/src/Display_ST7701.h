@@ -23,10 +23,14 @@
 // The UI was designed for 480x480. We keep that coordinate system (needle centres at
 // 240,240, 480x480 backgrounds, ...) and simply crop 7 px from each edge when sending to
 // the 466x466 round panel. Nothing important lives in the outer 7 px of a round screen.
+// The crop is 6 px left/top and 8 px right/bottom, not 7/7: the CO5300 needs windows to
+// start on an even panel row, and an EVEN offset keeps panel parity equal to logical
+// parity. With 7, LVGL's partial-render strips came out odd-height and every other strip
+// boundary landed on an odd row, drawing thin horizontal lines across the screen.
 #define ESP_PANEL_LCD_WIDTH   (480)
 #define ESP_PANEL_LCD_HEIGHT  (480)
-#define LCD_CROP_X  ((ESP_PANEL_LCD_WIDTH  - PANEL_WIDTH)  / 2)
-#define LCD_CROP_Y  ((ESP_PANEL_LCD_HEIGHT - PANEL_HEIGHT) / 2)
+#define LCD_CROP_X  (6)
+#define LCD_CROP_Y  (6)
 
 #define ESP_PANEL_LCD_RGB_TIMING_FREQ_HZ  (0)   // unused (QSPI panel); kept for log text
 

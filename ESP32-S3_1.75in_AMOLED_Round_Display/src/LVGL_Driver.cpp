@@ -95,14 +95,17 @@ void Lvgl_print(const char * buf)
     // Serial.flush();
 }
 
-/* Keep every flush window even-start / odd-end in PANEL coordinates (panel = logical - crop). */
+/* Keep every flush window even-start / odd-end. The crop offset is even, so rounding in
+   logical coordinates is the same as rounding in panel coordinates, and LVGL's strip
+   height (sized by testing this at y=0) comes out even too. */
 static void Lvgl_Rounder(lv_disp_drv_t *drv, lv_area_t *a)
 {
   LV_UNUSED(drv);
-  if (a->x1 > LCD_CROP_X && ((a->x1 - LCD_CROP_X) & 1)) a->x1--;
-  if (a->x2 < LCD_CROP_X + PANEL_WIDTH - 1 && !((a->x2 - LCD_CROP_X) & 1)) a->x2++;
-  if (a->y1 > LCD_CROP_Y && ((a->y1 - LCD_CROP_Y) & 1)) a->y1--;
-  if (a->y2 < LCD_CROP_Y + PANEL_HEIGHT - 1 && !((a->y2 - LCD_CROP_Y) & 1)) a->y2++;
+  static_assert((LCD_CROP_X % 2) == 0 && (LCD_CROP_Y % 2) == 0, "crop offset must be even");
+  a->x1 &= ~1;
+  a->y1 &= ~1;
+  a->x2 |= 1;
+  a->y2 |= 1;
 }
 
 /*  Display flushing 
