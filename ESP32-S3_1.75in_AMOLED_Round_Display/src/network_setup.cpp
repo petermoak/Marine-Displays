@@ -538,8 +538,9 @@ void load_preferences() {
             }
         }
     }
-    Serial.printf("[DEBUG] Loaded settings: ssid='%s' password='%s' signalk_ip='%s' port=%u\n",
-                  saved_ssid.c_str(), saved_password.c_str(), saved_signalk_ip.c_str(), saved_signalk_port);
+    Serial.printf("[DEBUG] Loaded settings: ssid='%s' password=%s signalk_ip='%s' port=%u\n",
+                  saved_ssid.c_str(), saved_password.length() ? "(set)" : "(none)",
+                  saved_signalk_ip.c_str(), saved_signalk_port);
 
     // Initialize defaults
     for (int s = 0; s < NUM_SCREENS; ++s) {
@@ -1340,7 +1341,7 @@ void handle_save_wifi() {
         }
         save_preferences();
         Serial.println("[WiFi Config] SSID: " + saved_ssid);
-        Serial.println("[WiFi Config] Password: " + saved_password);
+        Serial.println(String("[WiFi Config] Password: ") + (saved_password.length() ? "(set)" : "(none)"));
         Serial.println("[WiFi Config] SignalK IP: " + saved_signalk_ip);
         Serial.print("[WiFi Config] SignalK Port: ");
         Serial.println(saved_signalk_port);
