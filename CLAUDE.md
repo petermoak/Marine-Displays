@@ -19,9 +19,10 @@ Firmware for ESP32-S3 round and square gauge displays showing SignalK data on th
 ## AMOLED 1.75" round: facts that bit us
 - Panel CO5300 QSPI 466x466, touch CST9217 (I2C 0x5A), 16 MB flash, 8 MB OPI PSRAM.
 - Library pins that matter: `moononournation/GFX Library for Arduino@1.5.9` (1.6.x breaks on Arduino core 2.0.17), SensorLib 0.3.x, LVGL 8.4.0, platform espressif32@^6.9.0.
-- UI is built at 480x480 and cropped 7 px per side to the panel; `rounder_cb` keeps flush windows aligned. Don't change the logical size without redoing the crop code in `Display_ST7701.cpp` and `Touch_CST9217.cpp`.
+- UI is built at 480x480 and cropped to the 466 px panel (see the crop note below); `rounder_cb` keeps flush windows aligned. Don't change the logical size without redoing the crop code in `Display_ST7701.cpp` and `Touch_CST9217.cpp`.
 - The TCA9554 expander pins go to RTC/PMIC/IMU interrupts. Never drive them as outputs (`TCA9554PWR.h` is a no-op stub on purpose).
-- Backgrounds and icons are read from the SD card `/assets` (FAT32, 32 GB or smaller) and the card must stay inserted. Built-in solid colours are stored as `color:RRGGBB` in `background_path` and need no SD card.
+- Runs with no SD card (Peter's unit has none). Gauge faces and icons are built into the firmware: `scripts/embed_assets.py` (needs Pillow) generates `src/builtin_assets_data.c` from the repo's `assets/` folder. Faces are zlib-compressed and unpacked to PSRAM by `builtin_assets.cpp`. Config stores them as `builtin:<Name>`, and old `S:/assets/<Name>.*` paths map to the built-in image of the same name. Solid colours are stored as `color:RRGGBB` in `background_path`. SD files are only used if a card is ever inserted.
+- The UI crop is 6 px on the left/top and 8 px on the right/bottom, not 7/7. The CO5300 needs windows that start on even rows, so the crop offset must stay even, or thin horizontal lines appear.
 
 ## Rules
 - Keep `LICENSE.md` (PolyForm Noncommercial 1.0.0) and the Required Notice intact.
