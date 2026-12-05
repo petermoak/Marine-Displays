@@ -23,6 +23,7 @@ bool test_mode = false;
 #include "number_display.h"
 #include "dual_number_display.h"
 #include "quad_number_display.h"
+#include "hex_number_display.h"
 #include "gauge_number_display.h"
 #include "graph_display.h"
 #include "position_display.h"
@@ -61,9 +62,10 @@ uint32_t g_last_activity_ms   = 0;   // updated on touch; also used by LVGL_Driv
 static int16_t current_needle_angle = 0;
 static int16_t current_lower_needle_angle = 0;
 
-// Global needle angle tracking for all screens (1-based: Screen1..Screen5)
-int16_t last_top_angle[6] = {0, 0, 0, 0, 0, 0};     // [screen] - all start at 0°
-int16_t last_bottom_angle[6] = {0, 180, 180, 180, 180, 180};  // [screen] - all start at 180°
+// Global needle angle tracking for all screens (1-based: [1..NUM_SCREENS], [0] unused)
+// Top needles start at 0°, bottom needles at 180° (set by ScreenArrayInit below).
+int16_t last_top_angle[NUM_SCREENS + 1] = {0};
+int16_t last_bottom_angle[NUM_SCREENS + 1] = {0};
 
 // Buzzer alert function is implemented in `src/ui_Settings.cpp`.
 // The stub was removed to avoid duplicate definitions.
@@ -81,11 +83,7 @@ static void needle_anim_cb(void * var, int32_t v) {
         // Determine which screen/gauge this needle object corresponds to
         int screen = 0;
         int gauge = 0; // 0 = top
-        if (needle == ui_Needle) { screen = 0; gauge = 0; }
-        else if (needle == ui_Needle2) { screen = 1; gauge = 0; }
-        else if (needle == ui_Needle3) { screen = 2; gauge = 0; }
-        else if (needle == ui_Needle4) { screen = 3; gauge = 0; }
-        else if (needle == ui_Needle5) { screen = 4; gauge = 0; }
+        for (int i = 0; i < NUM_SCREENS; i++) if (needle == ui_TopNeedles[i]) { screen = i; break; }
 
         NeedleStyle s = get_needle_style(screen, gauge);
         float rad = (v - 90) * PI / 180.0f;
@@ -104,11 +102,7 @@ static void lower_needle_anim_cb(void * var, int32_t v) {
     if (needle != NULL) {
         int screen = 0;
         int gauge = 1; // bottom
-        if (needle == ui_Lower_Needle) { screen = 0; gauge = 1; }
-        else if (needle == ui_Lower_Needle2) { screen = 1; gauge = 1; }
-        else if (needle == ui_Lower_Needle3) { screen = 2; gauge = 1; }
-        else if (needle == ui_Lower_Needle4) { screen = 3; gauge = 1; }
-        else if (needle == ui_Lower_Needle5) { screen = 4; gauge = 1; }
+        for (int i = 0; i < NUM_SCREENS; i++) if (needle == ui_BottomNeedles[i]) { screen = i; break; }
 
         NeedleStyle s = get_needle_style(screen, gauge);
         float rad = (v - 90) * PI / 180.0f;
@@ -143,10 +137,10 @@ void set_auto_scroll_interval(uint16_t sec) {
 
 // Smooth animated needle updates - now fast with line-based rendering!
 void rotate_needle(int16_t angle) {
-    if (ui_Needle != NULL && angle != current_needle_angle) {
+    if (ui_TopNeedles[0] != NULL && angle != current_needle_angle) {
         lv_anim_t a;
         lv_anim_init(&a);
-        lv_anim_set_var(&a, ui_Needle);
+        lv_anim_set_var(&a, ui_TopNeedles[0]);
         lv_anim_set_exec_cb(&a, needle_anim_cb);
         lv_anim_set_values(&a, current_needle_angle, angle);
         lv_anim_set_time(&a, 500);  // 500ms smooth animation
@@ -157,10 +151,10 @@ void rotate_needle(int16_t angle) {
 }
 
 void rotate_lower_needle(int16_t angle) {
-    if (ui_Lower_Needle != NULL && angle != current_lower_needle_angle) {
+    if (ui_BottomNeedles[0] != NULL && angle != current_lower_needle_angle) {
         lv_anim_t a;
         lv_anim_init(&a);
-        lv_anim_set_var(&a, ui_Lower_Needle);
+        lv_anim_set_var(&a, ui_BottomNeedles[0]);
         lv_anim_set_exec_cb(&a, lower_needle_anim_cb);
         lv_anim_set_values(&a, current_lower_needle_angle, angle);
         lv_anim_set_time(&a, 500);  // 500ms smooth animation
@@ -223,25 +217,25 @@ static void animate_generic_needle(lv_obj_t* needle, int16_t &last_angle, int16_
 void initialize_needle_positions() {
     // Set all top needles to 0 degrees (pointing up)
     // Initialize line-based needles by calling the same callbacks used by animations
-    if (ui_Needle) needle_anim_cb(ui_Needle, 0);
-    if (ui_Needle2) needle_anim_cb(ui_Needle2, 0);
-    if (ui_Needle3) needle_anim_cb(ui_Needle3, 0);
-    if (ui_Needle4) needle_anim_cb(ui_Needle4, 0);
-    if (ui_Needle5) needle_anim_cb(ui_Needle5, 0);
+    for (int i = 0; i < NUM_SCREENS; i++) if (ui_TopNeedles[i]) needle_anim_cb(ui_TopNeedles[i], 0);
 
     // Set all bottom needles to 180 degrees (pointing down)
-    if (ui_Lower_Needle) lower_needle_anim_cb(ui_Lower_Needle, 180);
-    if (ui_Lower_Needle2) lower_needle_anim_cb(ui_Lower_Needle2, 180);
-    if (ui_Lower_Needle3) lower_needle_anim_cb(ui_Lower_Needle3, 180);
-    if (ui_Lower_Needle4) lower_needle_anim_cb(ui_Lower_Needle4, 180);
-    if (ui_Lower_Needle5) lower_needle_anim_cb(ui_Lower_Needle5, 180);
+    for (int i = 0; i < NUM_SCREENS; i++) if (ui_BottomNeedles[i]) lower_needle_anim_cb(ui_BottomNeedles[i], 180);
 }
 
 // File-level tracking for number displays (moved out of function scope for external reset)
-static bool number_displays_created[5] = {false, false, false, false, false};
-static float last_display_values[5] = {NAN, NAN, NAN, NAN, NAN};
-static String last_display_units[5] = {"", "", "", "", ""};
-static String last_display_descriptions[5] = {"", "", "", "", ""};
+static bool number_displays_created[NUM_SCREENS] = {false};
+static float last_display_values[NUM_SCREENS];      // NAN at start (ScreenArrayInit)
+static String last_display_units[NUM_SCREENS];
+static String last_display_descriptions[NUM_SCREENS];
+
+// Starting values for the per-screen arrays above (runs before setup()).
+static struct ScreenArrayInit {
+    ScreenArrayInit() {
+        for (int i = 0; i < NUM_SCREENS; i++) last_display_values[i] = NAN;
+        for (int i = 1; i <= NUM_SCREENS; i++) last_bottom_angle[i] = 180;
+    }
+} s_screen_array_init;
 
 
 // Text value for a path (e.g. "motoring", or the time), and the description
@@ -261,7 +255,7 @@ static bool path_text(int screen_idx, int slot, const String& path, String& text
 
 // Reset tracking for number display (called when display is externally recreated)
 extern "C" void reset_number_display_tracking(int screen_num) {
-    if (screen_num < 1 || screen_num > 5) return;
+    if (screen_num < 1 || screen_num > NUM_SCREENS) return;
     int screen_idx = screen_num - 1;
     
     // Reset tracking for this screen to force update on next cycle
@@ -273,7 +267,7 @@ extern "C" void reset_number_display_tracking(int screen_num) {
 
 // Force immediate update of number display (bypasses change detection)
 extern "C" void force_update_number_display(int screen_num) {
-    if (screen_num < 1 || screen_num > 5) return;
+    if (screen_num < 1 || screen_num > NUM_SCREENS) return;
     int screen_idx = screen_num - 1;
     
     // Get the configured Signal K path
@@ -321,7 +315,7 @@ extern "C" void force_update_number_display(int screen_num) {
 
 // Update number display for the active screen using live Signal K sensor values
 static void update_number_display_for_screen(int screen_num) {
-    if (screen_num < 1 || screen_num > 5) return;
+    if (screen_num < 1 || screen_num > NUM_SCREENS) return;
     
     int screen_idx = screen_num - 1;  // Convert to 0-based index
     
@@ -446,7 +440,7 @@ static void update_number_display_for_screen(int screen_num) {
 
 // Update dual number displays for the active screen using live Signal K sensor values
 static void update_dual_number_display_for_screen(int screen_num) {
-    if (screen_num < 1 || screen_num > 5) return;
+    if (screen_num < 1 || screen_num > NUM_SCREENS) return;
     
     int screen_idx = screen_num - 1;  // Convert to 0-based index
     
@@ -540,7 +534,7 @@ static void update_dual_number_display_for_screen(int screen_num) {
 
 // Update quad number displays for the active screen using live Signal K sensor values
 static void update_quad_number_display_for_screen(int screen_num) {
-    if (screen_num < 1 || screen_num > 5) return;
+    if (screen_num < 1 || screen_num > NUM_SCREENS) return;
     
     int screen_idx = screen_num - 1;  // Convert to 0-based index
     
@@ -634,9 +628,86 @@ static void update_quad_number_display_for_screen(int screen_num) {
     }
 }
 
+// Value of one six-value cell, in the units shown on screen (NAN = no data)
+static float hex_cell_value(int screen_idx, int c, String* unit_out, String* desc_out) {
+    String path = String(screen_configs[screen_idx].hex_path[c]);
+    if (path.length() == 0) {
+        if (unit_out) *unit_out = "No Path";
+        if (desc_out) *desc_out = "";
+        return NAN;
+    }
+    float value = get_live_value_by_path(path);
+    String unit = get_sensor_unit_by_path(path);
+    String desc = get_sensor_description_by_path(path);
+    if (isnan(value)) {
+        // No data: still show what the value is and its unit, so "--" makes sense
+        String u;
+        convert_unit(0.0f, unit, path, u);
+        unit = u;
+    } else {
+        value = convert_unit(value, unit, path, unit);
+    }
+    // Unit typed in the settings replaces the label (the value is unchanged)
+    if (screen_configs[screen_idx].hex_unit[c][0]) unit = screen_configs[screen_idx].hex_unit[c];
+    // Description typed in the settings wins; with none from SignalK either,
+    // use the last part of the path
+    if (screen_configs[screen_idx].hex_desc[c][0]) desc = screen_configs[screen_idx].hex_desc[c];
+    else if (desc.length() == 0) desc = path.substring(path.lastIndexOf('.') + 1);
+    if (unit_out) *unit_out = unit;
+    if (desc_out) *desc_out = desc;
+    return value;
+}
+
+// True if any armed six-value alarm on screen screen_idx is tripped
+static bool hex_alarm_tripped(int screen_idx) {
+    const ScreenConfig& c = screen_configs[screen_idx];
+    for (int i = 0; i < HEX_CELLS; i++) {
+        if (!c.hex_low_en[i] && !c.hex_high_en[i]) continue;
+        float v = hex_cell_value(screen_idx, i, NULL, NULL);
+        if (isnan(v)) continue;
+        if ((c.hex_low_en[i] && v < c.hex_low[i]) || (c.hex_high_en[i] && v > c.hex_high[i])) return true;
+    }
+    return false;
+}
+
+// Update the six-value display for the active screen
+static void update_hex_number_display_for_screen(int screen_num) {
+    if (screen_num < 1 || screen_num > NUM_SCREENS) return;
+    int screen_idx = screen_num - 1;
+
+    String txt, tdesc;
+    for (int c = 0; c < HEX_CELLS; c++) {
+        String path = String(screen_configs[screen_idx].hex_path[c]);
+        // Text values (e.g. "motoring", the time) are shown as-is
+        if (path_text(screen_idx, c, path, txt, tdesc)) {
+            const char *d = screen_configs[screen_idx].hex_desc[c][0] ? screen_configs[screen_idx].hex_desc[c] : tdesc.c_str();
+            hex_number_display_update_text(screen_idx, c, txt.c_str(), "", d);
+            continue;
+        }
+        String unit, desc;
+        float v = hex_cell_value(screen_idx, c, &unit, &desc);
+        hex_number_display_update(screen_idx, c, v, unit.c_str(), desc.c_str());
+    }
+
+    if (buzzer_mode != 0 && hex_alarm_tripped(screen_idx)) {
+        extern uint16_t buzzer_cooldown_sec;
+        unsigned long ALERT_COOLDOWN_MS = (buzzer_cooldown_sec == 0) ? 0UL : (unsigned long)buzzer_cooldown_sec * 1000UL;
+        unsigned long now_buz = millis();
+        if (first_run_buzzer || (now_buz - last_buzzer_time > ALERT_COOLDOWN_MS)) {
+            if (now_buz - last_alarm_log_time > ALARM_LOG_INTERVAL_MS) {
+                Serial.printf("[ALARM HEX] screen=%d fired\n", screen_idx);
+                last_alarm_log_time = now_buz;
+            }
+            trigger_buzzer_alert();
+            last_buzzer_time = now_buz;
+            first_run_buzzer = false;
+        }
+    }
+}
+
 // Update gauge+number display for the active screen using live Signal K sensor values
 static void update_gauge_number_display_for_screen(int screen_num) {
-    if (screen_num < 1 || screen_num > 5) return;
+    if (screen_num < 1 || screen_num > NUM_SCREENS) return;
     
     int screen_idx = screen_num - 1;  // Convert to 0-based index
     
@@ -714,7 +785,7 @@ static void update_gauge_number_display_for_screen(int screen_num) {
 }
 
 static void update_graph_display_for_screen(int screen_num) {
-    if (screen_num < 1 || screen_num > 5) return;
+    if (screen_num < 1 || screen_num > NUM_SCREENS) return;
     
     int screen_idx = screen_num - 1;  // Convert to 0-based index
     
@@ -773,7 +844,7 @@ static void update_graph_display_for_screen(int screen_num) {
 // Update both needles for the active screen using live Signal K sensor values
 extern "C" void update_needles_for_screen(int screen_num) {
     // Index 1-5 correspond to Screen1..Screen5
-    if (screen_num < 1 || screen_num > 5) return;
+    if (screen_num < 1 || screen_num > NUM_SCREENS) return;
     
     // Check display type for this screen (0-based index)
     int screen_idx = screen_num - 1;
@@ -788,6 +859,10 @@ extern "C" void update_needles_for_screen(int screen_num) {
     } else if (screen_configs[screen_idx].display_type == DISPLAY_TYPE_QUAD) {
         // Quad display mode - show four numbers (TL, TR, BL, BR)
         update_quad_number_display_for_screen(screen_num);
+        return;
+    } else if (screen_configs[screen_idx].display_type == DISPLAY_TYPE_HEX) {
+        // Six-value display (2 x 3)
+        update_hex_number_display_for_screen(screen_num);
         return;
     } else if (screen_configs[screen_idx].display_type == DISPLAY_TYPE_GAUGE_NUMBER) {
         // Gauge+Number display mode - show gauge on top, number in center
@@ -896,62 +971,16 @@ extern "C" void update_needles_for_screen(int screen_num) {
 
     // Default angles: top needles at 0°, bottom needles at 180°
     // Use the global `last_top_angle` / `last_bottom_angle` defined at file scope
-    extern int16_t last_top_angle[6];
-    extern int16_t last_bottom_angle[6];
-    static bool initialized[6] = {false, false, false, false, false, false}; // Track if needles have been set to defaults
+    extern int16_t last_top_angle[NUM_SCREENS + 1];
+    extern int16_t last_bottom_angle[NUM_SCREENS + 1];
+    static bool initialized[NUM_SCREENS + 1] = {false}; // Track if needles have been set to defaults
 
-    lv_obj_t* top_needle = NULL;
-    lv_obj_t* bottom_needle = NULL;
-    ParamType top_type = PARAM_RPM;
-    ParamType bottom_type = PARAM_COOLANT_TEMP;
-    float top_value = 0.0f;
-    float bottom_value = 0.0f;
-
-    switch (screen_num) {
-        case 1:  // RPM + Coolant Temp
-            top_needle = ui_Needle;
-            bottom_needle = ui_Lower_Needle;
-            top_value = get_live_sensor_value(SCREEN1_RPM);
-            bottom_value = get_live_sensor_value(SCREEN1_COOLANT_TEMP);
-            top_type = PARAM_RPM;
-            bottom_type = PARAM_COOLANT_TEMP;
-            // Debug output disabled for performance
-            break;
-        case 2:  // RPM + Fuel
-            top_needle = ui_Needle2;
-            bottom_needle = ui_Lower_Needle2;
-            top_value = get_live_sensor_value(SCREEN2_RPM);
-            bottom_value = get_live_sensor_value(SCREEN2_FUEL);
-            top_type = PARAM_RPM;
-            bottom_type = PARAM_FUEL;
-            break;
-        case 3:  // Coolant Temp + Exhaust Temp
-            top_needle = ui_Needle3;
-            bottom_needle = ui_Lower_Needle3;
-            top_value = get_live_sensor_value(SCREEN3_COOLANT_TEMP);
-            bottom_value = get_live_sensor_value(SCREEN3_EXHAUST_TEMP);
-            top_type = PARAM_COOLANT_TEMP;
-            bottom_type = PARAM_EXHAUST_TEMP;
-            break;
-        case 4:  // Fuel + Coolant Temp
-            top_needle = ui_Needle4;
-            bottom_needle = ui_Lower_Needle4;
-            top_value = get_live_sensor_value(SCREEN4_FUEL);
-            bottom_value = get_live_sensor_value(SCREEN4_COOLANT_TEMP);
-            top_type = PARAM_FUEL;
-            bottom_type = PARAM_COOLANT_TEMP;
-            break;
-        case 5:  // Oil Pressure + Coolant Temp
-            top_needle = ui_Needle5;
-            bottom_needle = ui_Lower_Needle5;
-            top_value = get_live_sensor_value(SCREEN5_OIL_PRESSURE);
-            bottom_value = get_live_sensor_value(SCREEN5_COOLANT_TEMP);
-            top_type = PARAM_OIL_PRESSURE;
-            bottom_type = PARAM_COOLANT_TEMP;
-            break;
-        default:
-            return;
-    }
+    if (screen_num < 1 || screen_num > NUM_SCREENS) return;
+    // Gauge paths: slot (screen-1)*2 is the top gauge, +1 the bottom gauge
+    lv_obj_t* top_needle = ui_TopNeedles[screen_num - 1];
+    lv_obj_t* bottom_needle = ui_BottomNeedles[screen_num - 1];
+    float top_value = get_live_sensor_value((screen_num - 1) * 2);
+    float bottom_value = get_live_sensor_value((screen_num - 1) * 2 + 1);
 
     // Set defaults on first run, then use sensor data or keep defaults if no valid data
     int16_t top_angle, bottom_angle;
@@ -991,33 +1020,8 @@ extern "C" void update_needles_for_screen(int screen_num) {
     set_needle_shown(bottom_needle, preview || !isnan(bottom_value));
 
     // Update dynamic icon recoloring for this screen/gauges based on current values
-    lv_obj_t* top_icon = NULL;
-    lv_obj_t* bottom_icon = NULL;
-
-    switch (screen_num) {
-        case 1:
-            top_icon = ui_TopIcon1;
-            bottom_icon = ui_BottomIcon1;
-            break;
-        case 2:
-            top_icon = ui_TopIcon2;
-            bottom_icon = ui_BottomIcon2;
-            break;
-        case 3:
-            top_icon = ui_TopIcon3;
-            bottom_icon = ui_BottomIcon3;
-            break;
-        case 4:
-            top_icon = ui_TopIcon4;
-            bottom_icon = ui_BottomIcon4;
-            break;
-        case 5:
-            top_icon = ui_TopIcon5;
-            bottom_icon = ui_BottomIcon5;
-            break;
-        default:
-            break;
-    }
+    lv_obj_t* top_icon = ui_TopIcons[screen_num - 1];
+    lv_obj_t* bottom_icon = ui_BottomIcons[screen_num - 1];
 
     if (top_icon) _ui_apply_icon_style(top_icon, screen_num - 1, 0);
     if (bottom_icon) _ui_apply_icon_style(bottom_icon, screen_num - 1, 1);
@@ -1025,16 +1029,16 @@ extern "C" void update_needles_for_screen(int screen_num) {
 
 // Move the specified gauge (top/bottom) on a given screen to the specified angle for testing
 void test_move_gauge(int screen, int gauge, int angle) {
-    // screen: 0-4 (Screen1..Screen5), gauge: 0=top, 1=bottom
-    lv_obj_t* top_needles[5] = {ui_Needle, ui_Needle2, ui_Needle3, ui_Needle4, ui_Needle5};
-    lv_obj_t* bottom_needles[5] = {ui_Lower_Needle, ui_Lower_Needle2, ui_Lower_Needle3, ui_Lower_Needle4, ui_Lower_Needle5};
-    extern int16_t last_top_angle[6];
-    extern int16_t last_bottom_angle[6];
-    if (screen < 0 || screen > 4) {
+    // screen: 0..NUM_SCREENS-1, gauge: 0=top, 1=bottom
+    lv_obj_t** top_needles = ui_TopNeedles;
+    lv_obj_t** bottom_needles = ui_BottomNeedles;
+    extern int16_t last_top_angle[NUM_SCREENS + 1];
+    extern int16_t last_bottom_angle[NUM_SCREENS + 1];
+    if (screen < 0 || screen >= NUM_SCREENS) {
         // Debug output disabled for performance
         return;
     }
-    int idx = screen + 1; // last_*_angle arrays are 1-based (Screen1..Screen5)
+    int idx = screen + 1; // last_*_angle arrays are 1-based
     set_needle_shown(gauge == 0 ? top_needles[screen] : bottom_needles[screen], true);
     // Debug output disabled for performance
     if (gauge == 0) {
@@ -1467,17 +1471,13 @@ void loop() {
             // the last-known values immediately (even if angles match).
             static int last_seen_screen = 0;
             if (current_screen != last_seen_screen) {
-                extern int16_t last_top_angle[6];
-                extern int16_t last_bottom_angle[6];
+                extern int16_t last_top_angle[NUM_SCREENS + 1];
+                extern int16_t last_bottom_angle[NUM_SCREENS + 1];
                 lv_obj_t* top_needle = NULL;
                 lv_obj_t* bottom_needle = NULL;
-                switch (current_screen) {
-                    case 1: top_needle = ui_Needle; bottom_needle = ui_Lower_Needle; break;
-                    case 2: top_needle = ui_Needle2; bottom_needle = ui_Lower_Needle2; break;
-                    case 3: top_needle = ui_Needle3; bottom_needle = ui_Lower_Needle3; break;
-                    case 4: top_needle = ui_Needle4; bottom_needle = ui_Lower_Needle4; break;
-                    case 5: top_needle = ui_Needle5; bottom_needle = ui_Lower_Needle5; break;
-                    default: break;
+                if (current_screen >= 1 && current_screen <= NUM_SCREENS) {
+                    top_needle = ui_TopNeedles[current_screen - 1];
+                    bottom_needle = ui_BottomNeedles[current_screen - 1];
                 }
                 // Directly invoke the animation callbacks to set the line points
                 // immediately (no animation) so the visual state matches the
@@ -1492,7 +1492,7 @@ void loop() {
                 // If a save happened while this screen was inactive, re-apply its visuals
                 // NOW while it is active so LVGL actually renders them.
                 int cs0 = current_screen - 1;
-                if (cs0 >= 0 && cs0 < 5 && g_screens_need_apply[cs0]) {
+                if (cs0 >= 0 && cs0 < NUM_SCREENS && g_screens_need_apply[cs0]) {
                     g_screens_need_apply[cs0] = false;
                     Serial.printf("[LOOP] lazy apply for screen %d\n", cs0);
                     apply_screen_visuals_for_one(cs0);
@@ -1527,40 +1527,13 @@ void loop() {
 
             // Map icons for convenience
             lv_obj_t* icons[2] = { NULL, NULL };
-            switch (current_screen) {
-                case 1: icons[0] = ui_TopIcon1; icons[1] = ui_BottomIcon1; break;
-                case 2: icons[0] = ui_TopIcon2; icons[1] = ui_BottomIcon2; break;
-                case 3: icons[0] = ui_TopIcon3; icons[1] = ui_BottomIcon3; break;
-                case 4: icons[0] = ui_TopIcon4; icons[1] = ui_BottomIcon4; break;
-                case 5: icons[0] = ui_TopIcon5; icons[1] = ui_BottomIcon5; break;
-                default: break;
-            }
-
-            // Determine runtime values for top/bottom gauges for this screen
             float runtime_val[2] = { NAN, NAN };
-            switch (current_screen) {
-                case 1:
-                    runtime_val[0] = get_live_sensor_value(SCREEN1_RPM);
-                    runtime_val[1] = get_live_sensor_value(SCREEN1_COOLANT_TEMP);
-                    break;
-                case 2:
-                    runtime_val[0] = get_live_sensor_value(SCREEN2_RPM);
-                    runtime_val[1] = get_live_sensor_value(SCREEN2_FUEL);
-                    break;
-                case 3:
-                    runtime_val[0] = get_live_sensor_value(SCREEN3_COOLANT_TEMP);
-                    runtime_val[1] = get_live_sensor_value(SCREEN3_EXHAUST_TEMP);
-                    break;
-                case 4:
-                    runtime_val[0] = get_live_sensor_value(SCREEN4_FUEL);
-                    runtime_val[1] = get_live_sensor_value(SCREEN4_COOLANT_TEMP);
-                    break;
-                case 5:
-                    runtime_val[0] = get_live_sensor_value(SCREEN5_OIL_PRESSURE);
-                    runtime_val[1] = get_live_sensor_value(SCREEN5_COOLANT_TEMP);
-                    break;
-                default:
-                    break;
+            if (current_screen >= 1 && current_screen <= NUM_SCREENS) {
+                icons[0] = ui_TopIcons[screen_idx];
+                icons[1] = ui_BottomIcons[screen_idx];
+                // Gauge slots: top = screen*2, bottom = screen*2+1
+                runtime_val[0] = get_live_sensor_value(screen_idx * 2);
+                runtime_val[1] = get_live_sensor_value(screen_idx * 2 + 1);
             }
 
             // For each gauge, choose zone and optionally trigger buzzer if configured
@@ -1635,14 +1608,7 @@ void loop() {
                                 screen_configs[s].display_type != DISPLAY_TYPE_GAUGE_NUMBER) continue;
                             // Get runtime value for that screen/gauge
                             float rval = NAN;
-                            switch (s+1) {
-                                case 1: rval = (g==0) ? get_live_sensor_value(SCREEN1_RPM) : get_live_sensor_value(SCREEN1_COOLANT_TEMP); break;
-                                case 2: rval = (g==0) ? get_live_sensor_value(SCREEN2_RPM) : get_live_sensor_value(SCREEN2_FUEL); break;
-                                case 3: rval = (g==0) ? get_live_sensor_value(SCREEN3_COOLANT_TEMP) : get_live_sensor_value(SCREEN3_EXHAUST_TEMP); break;
-                                case 4: rval = (g==0) ? get_live_sensor_value(SCREEN4_FUEL) : get_live_sensor_value(SCREEN4_COOLANT_TEMP); break;
-                                case 5: rval = (g==0) ? get_live_sensor_value(SCREEN5_OIL_PRESSURE) : get_live_sensor_value(SCREEN5_COOLANT_TEMP); break;
-                                default: rval = NAN; break;
-                            }
+                            rval = get_live_sensor_value(s * 2 + g);   // gauge slot
                             int chosen_zone = -1;
                             float best_range = 1e30f;
                             for (int z = 1; z <= 4; ++z) {
@@ -1709,6 +1675,11 @@ void loop() {
                                 }
                             }
                         }
+                        // Check six-value display alarms (own thresholds per cell)
+                        if (!fired && screen_configs[s].display_type == DISPLAY_TYPE_HEX && hex_alarm_tripped(s)) {
+                            trigger_buzzer_alert(); last_buzzer_time = now;
+                            first_run_buzzer = false; fired = true;
+                        }
                         // Check quad display alarms: TL=g0z1/2, TR=g0z3/4, BL=g1z1/2, BR=g1z3/4
                         if (!fired && screen_configs[s].display_type == DISPLAY_TYPE_QUAD) {
                             struct { const char* path; int g, zl, zh; } qd[4] = {
@@ -1770,6 +1741,8 @@ void loop() {
             g_screens_need_apply[active] = false;
             apply_screen_visuals_for_one(active);
         }
+        // "Show this screen" may have changed: leave the active screen if it is now hidden
+        ui_leave_hidden_screen();
         Serial.println("[LOOP] deferred apply complete");
         Serial.flush();
         // Don't resume WS here — the user is likely still editing the config

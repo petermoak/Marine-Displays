@@ -253,7 +253,7 @@ static volatile bool skip_next_load_preferences = false;
 // with the display DMA flush and corrupts heap after repeated page-builds.
 volatile bool g_pending_visual_apply = false;
 volatile bool g_error_screen_active = false;
-volatile bool g_screens_need_apply[5] = {false, false, false, false, false};
+volatile bool g_screens_need_apply[NUM_SCREENS] = {false};
 // millis() timestamp of the last config page visit; reset to 0 after WS auto-resume.
 unsigned long g_config_page_last_seen = 0;
 
@@ -598,6 +598,8 @@ void load_preferences() {
         screen_configs[s].show_bottom = 1;
         // default to gauge display type
         screen_configs[s].display_type = DISPLAY_TYPE_GAUGE;
+        // screens added after the 5-screen firmware start hidden
+        screen_configs[s].screen_hidden = (s >= LEGACY_NUM_SCREENS) ? 1 : 0;
         // number display defaults (background uses bg_image field: empty/"Default" = default, bin path = file, "Custom Color" = color)
         strncpy(screen_configs[s].number_bg_color, "#000000", 7);
         screen_configs[s].number_font_size = 2;  // Large (96pt)
@@ -623,6 +625,12 @@ void load_preferences() {
         screen_configs[s].quad_br_path[0] = '\0';
         screen_configs[s].quad_br_font_size = 0;  // Small (48pt)
         strncpy(screen_configs[s].quad_br_font_color, "#FFFFFF", 7);
+        // six-value display defaults
+        for (int c = 0; c < 6; ++c) {
+            screen_configs[s].hex_path[c][0] = '\0';
+            screen_configs[s].hex_font_size[c] = 0;  // Small (48pt)
+            strncpy(screen_configs[s].hex_font_color[c], "#FFFFFF", 7);
+        }
         // gauge+number display defaults
         screen_configs[s].gauge_num_center_path[0] = '\0';
         screen_configs[s].gauge_num_center_font_size = 1;  // Medium (72pt)
@@ -640,8 +648,13 @@ void load_preferences() {
             ScreenConfig tmp;
             size_t required = sizeof(ScreenConfig);
             esp_err_t err = nvs_get_blob(nvs_handle, key, &tmp, &required);
-            if (err == ESP_OK && required == sizeof(ScreenConfig)) {
-                memcpy(&screen_configs[s], &tmp, sizeof(ScreenConfig));
+            // A shorter blob was saved by older firmware: copy what it has and
+            // keep the defaults for the fields added since (see ScreenConfig).
+            if (err == ESP_OK && required >= SCREEN_CONFIG_LEGACY_SIZE && required <= sizeof(ScreenConfig)) {
+                memcpy(&screen_configs[s], &tmp, required);
+                if (required != sizeof(ScreenConfig))
+                    Serial.printf("[NVS LOAD] screen%d: old config (%u of %u bytes), new fields left at defaults\n",
+                                  s, (unsigned)required, (unsigned)sizeof(ScreenConfig));
                 continue;
             }
             // try chunked parts
@@ -669,17 +682,33 @@ void load_preferences() {
     if (SD_MMC.exists("/config/screens.bin")) {
         File f = SD_MMC.open("/config/screens.bin", FILE_READ);
         if (f) {
-            size_t total = sizeof(ScreenConfig) * NUM_SCREENS;
-            if (f.size() != total) {
-                Serial.printf("[SD LOAD] File size mismatch: got %u, expected %u, skipping batch read\n",
-                              (unsigned)f.size(), (unsigned)total);
+            // Current files hold NUM_SCREENS configs; files from the 5-screen
+            // firmware hold LEGACY_NUM_SCREENS shorter ones. Work out which.
+            size_t fsize = f.size();
+            int n_saved = 0;
+            size_t per = 0;
+            const int counts[2] = { NUM_SCREENS, LEGACY_NUM_SCREENS };
+            for (int c = 0; c < 2 && !n_saved; ++c) {
+                if (fsize % counts[c] != 0) continue;
+                size_t sz = fsize / counts[c];
+                if (sz >= SCREEN_CONFIG_LEGACY_SIZE && sz <= sizeof(ScreenConfig)) { n_saved = counts[c]; per = sz; }
+            }
+            if (!n_saved) {
+                Serial.printf("[SD LOAD] screens.bin size %u matches no known layout, skipping batch read\n",
+                              (unsigned)fsize);
                 f.close();
             } else {
-                size_t got = f.read((uint8_t *)screen_configs, total);
+                Serial.printf("[SD LOAD] screens.bin: %d screens of %u bytes (current %u)\n",
+                              n_saved, (unsigned)per, (unsigned)sizeof(ScreenConfig));
+                // Read each saved screen over its defaults; any fields it
+                // lacks keep their default values.
+                size_t got = 0;
+                for (int s = 0; s < n_saved; ++s) got += f.read((uint8_t *)&screen_configs[s], per);
                 f.close();
+                size_t total = per * n_saved;
                 Serial.printf("[SD LOAD] Read /config/screens.bin -> %u bytes (expected %u)\n", (unsigned)got, (unsigned)total);
                 if (got == total) {
-                    for (int s = 0; s < NUM_SCREENS; ++s) {
+                    for (int s = 0; s < n_saved; ++s) {
                         bool valid = true;
                         for (int g = 0; g < 2 && valid; ++g) {
                             for (int p = 0; p < 5; ++p) {
@@ -959,8 +988,8 @@ void handle_gauges_page() {
     html += "function toggleGaugeConfig(screen){\n";
     html += "  var sel=document.getElementById('displaytype_'+screen);\n";
     html += "  if(!sel) return;\n";
-    html += "  var divIds=['gaugeconfig','numberconfig','dualconfig','quadconfig','gaugenumconfig','graphconfig','compassconfig','positionconfig','aisconfig','anchorconfig','windconfig'];\n";
-    html += "  var typeMap={'0':['gaugeconfig'],'1':['numberconfig'],'2':['dualconfig'],'3':['quadconfig'],'4':['gaugeconfig','gaugenumconfig'],'5':['graphconfig'],'6':['compassconfig'],'7':['positionconfig'],'8':['aisconfig'],'9':['anchorconfig'],'10':['windconfig']};\n";
+    html += "  var divIds=['gaugeconfig','numberconfig','dualconfig','quadconfig','gaugenumconfig','graphconfig','compassconfig','positionconfig','aisconfig','anchorconfig','windconfig','hexconfig'];\n";
+    html += "  var typeMap={'0':['gaugeconfig'],'1':['numberconfig'],'2':['dualconfig'],'3':['quadconfig'],'4':['gaugeconfig','gaugenumconfig'],'5':['graphconfig'],'6':['compassconfig'],'7':['positionconfig'],'8':['aisconfig'],'9':['anchorconfig'],'10':['windconfig'],'11':['hexconfig']};\n";
     html += "  var show=typeMap[sel.value]||[];\n";
     html += "  divIds.forEach(function(d){\n";
     html += "    var el=document.getElementById(d+'_'+screen);\n";
@@ -986,6 +1015,68 @@ void handle_gauges_page() {
     html += "    if(sel&&d) d.style.display=(sel.value==='Custom Color'?'block':'none');\n";
     html += "  });\n";
     html += "}\n";
+
+    // SignalK path picker: a list under every path box, filtered by what is
+    // typed (matches anywhere in the path). The browser reads the paths from
+    // the SignalK server itself, so the display does no extra work.
+    flushHtml();
+    html += "var SK_URL='http://" + saved_signalk_ip + ":" + String(saved_signalk_port ? saved_signalk_port : 3000) + "/signalk/v1/api/vessels/self';\n";
+    html += R"JS(var skPaths=null,skLoading=false,skBox=null,skInput=null,skSel=-1,skShown=[];
+function skIsPath(el){return el&&el.tagName==='INPUT'&&el.type==='text'&&/path_\d/.test(el.name||'');}
+function skLoad(cb){
+ if(skPaths){cb();return;}
+ if(skLoading||SK_URL.indexOf('http://:')===0)return;
+ skLoading=true;
+ fetch(SK_URL).then(function(r){return r.json();}).then(function(d){
+  var out=[];
+  (function walk(o,p){
+   if(!o||typeof o!=='object')return;
+   if('value' in o&&('timestamp' in o||'$source' in o)){out.push(p);return;}
+   for(var k in o){if(k==='meta'||k==='values'||k==='$source'||k==='timestamp'||k==='sentence'||k==='pgn')continue;walk(o[k],p?p+'.'+k:k);}
+  })(d,'');
+  out.sort();skPaths=out;skLoading=false;cb();
+ }).catch(function(e){skLoading=false;console.log('SignalK path list failed',e);});
+}
+)JS";
+    flushHtml();
+    html += R"JS(function skEsc(t){return t.replace(/&/g,'&amp;').replace(/</g,'&lt;');}
+function skHide(){if(skBox)skBox.style.display='none';skSel=-1;}
+function skRender(){
+ if(!skInput||!skPaths||document.activeElement!==skInput){skHide();return;}
+ if(!skBox){skBox=document.createElement('div');
+  skBox.style.cssText='position:absolute;z-index:1000;background:#222;color:#eee;border:1px solid #555;max-height:260px;overflow-y:auto;font-size:14px;text-align:left;box-shadow:0 4px 10px rgba(0,0,0,.5)';
+  document.body.appendChild(skBox);}
+ var q=skInput.value.trim().toLowerCase();
+ skShown=skPaths.filter(function(x){return x.toLowerCase().indexOf(q)>=0;});
+ if(!skShown.length||(skShown.length===1&&skShown[0]===skInput.value)){skHide();return;}
+ var h='';
+ skShown.slice(0,200).forEach(function(x,i){
+  var lx=x.toLowerCase(),j=q?lx.indexOf(q):-1,t=j<0?skEsc(x):skEsc(x.slice(0,j))+'<b style="color:#6cf">'+skEsc(x.slice(j,j+q.length))+'</b>'+skEsc(x.slice(j+q.length));
+  h+='<div data-i="'+i+'" style="padding:5px 8px;cursor:pointer;'+(i===skSel?'background:#1E6FD9;':'')+'">'+t+'</div>';
+ });
+ skBox.innerHTML=h;
+ var r=skInput.getBoundingClientRect();
+ skBox.style.left=(r.left+window.scrollX)+'px';skBox.style.top=(r.bottom+window.scrollY)+'px';
+ skBox.style.width=Math.max(r.width,260)+'px';skBox.style.display='block';
+}
+function skPick(i){if(skInput&&skShown[i]!==undefined){skInput.value=skShown[i];skHide();}}
+)JS";
+    flushHtml();
+    html += R"JS(document.addEventListener('focusin',function(e){if(skIsPath(e.target)){skInput=e.target;skInput.setAttribute('autocomplete','off');skSel=-1;skLoad(skRender);}});
+document.addEventListener('input',function(e){if(e.target===skInput){skSel=-1;skRender();}});
+document.addEventListener('focusout',function(e){if(e.target===skInput)setTimeout(skHide,150);});
+document.addEventListener('mousedown',function(e){if(skBox&&skBox.contains(e.target)){e.preventDefault();var d=e.target.closest('[data-i]');if(d)skPick(+d.getAttribute('data-i'));}});
+document.addEventListener('keydown',function(e){
+ if(e.target!==skInput||!skBox||skBox.style.display==='none')return;
+ var n=Math.min(skShown.length,200);
+ if(e.key==='ArrowDown'){skSel=(skSel+1)%n;skRender();e.preventDefault();}
+ else if(e.key==='ArrowUp'){skSel=(skSel-1+n)%n;skRender();e.preventDefault();}
+ else if(e.key==='Enter'&&skSel>=0){skPick(skSel);e.preventDefault();}
+ else if(e.key==='Escape'){skHide();}
+ if(skSel>=0){var el=skBox.querySelector('[data-i="'+skSel+'"]');if(el)el.scrollIntoView({block:'nearest'});}
+});
+)JS";
+    flushHtml();
 
     // AJAX save — POST only the visible screen's fields
     html += "function ajaxSave(){\n";
@@ -1127,10 +1218,18 @@ void handle_gauges_screen() {
     // ── stream_screen_config inlined ─────────────────────────────────
     html += "<h3>Screen " + String(s+1) + "</h3>";
 
+    // Show this screen (unticked = left out of swipe, auto-scroll and the jump buttons)
+    html += "<div style='margin-bottom:12px;'><input type='hidden' name='showscreen_present_" + String(s) + "' value='1'>";
+    html += "<label><input type='checkbox' name='showscreen_" + String(s) + "'";
+    if (!screen_configs[s].screen_hidden) html += " checked";
+    html += "> Show this screen</label>";
+    html += "<label style='margin-left:16px;'>Button label: <input name='screenlabel_" + String(s) + "' type='text' maxlength='12' value='" + String(screen_configs[s].screen_label) + "' placeholder='" + String(s + 1) + "' style='width:120px'></label>";
+    html += "<div style='color:#aaa;font-size:0.85em;'>Shown on the jump buttons (tap the screen). Up to 12 characters; blank shows the screen number.</div></div>";
+
     // Display Type dropdown
     html += "<div style='margin-bottom:16px;'><label>Display Type: <select name='displaytype_" + String(s) + "' id='displaytype_" + String(s) + "' onchange='toggleGaugeConfig(" + String(s) + ")'>";
-    const char* dtNames[] = {"Gauge","Single Value","Dual Value","Quad Value","Gauge + Value","Graph","Compass","Position","AIS","Anchor Alarm","Wind"};
-    for (int dt = 0; dt < 11; ++dt) {
+    const char* dtNames[] = {"Gauge","Single Value","Dual Value","Quad Value","Gauge + Value","Graph","Compass","Position","AIS","Anchor Alarm","Wind","Six Value"};
+    for (int dt = 0; dt < (int)(sizeof(dtNames) / sizeof(dtNames[0])); ++dt) {
         html += "<option value='" + String(dt) + "'";
         if (screen_configs[s].display_type == dt) html += " selected";
         html += ">" + String(dtNames[dt]) + "</option>";
@@ -1338,6 +1437,35 @@ void handle_gauges_screen() {
     addQuadrantHTML("br", "Bottom-Right", screen_configs[s].quad_br_path, screen_configs[s].quad_br_font_size, screen_configs[s].quad_br_font_color, 1, 3, 4);
     flushHtml();
     html += "</div>"; // End quad config
+    flushHtml();
+
+    // ── Six-value display config ─────────────────────────────────────
+    html += "<div id='hexconfig_" + String(s) + "' style='display:" + String(screen_configs[s].display_type == DISPLAY_TYPE_HEX ? "block" : "none") + ";'>";
+    html += "<h4>Six Value Settings</h4>";
+    html += "<div style='margin-bottom:8px;'><label>Background Color: <input name='hex_bg_color_" + String(s) + "' type='color' value='" + String(screen_configs[s].number_bg_color[0] ? screen_configs[s].number_bg_color : "#000000") + "'></label></div>";
+    {
+        static const char* const cellNames[6] = {"Top-Left","Top-Right","Middle-Left","Middle-Right","Bottom-Left","Bottom-Right"};
+        for (int c = 0; c < 6; ++c) {
+            String k = String(c) + "_" + String(s);   // field suffix: <cell>_<screen>
+            html += "<h5>" + String(cellNames[c]) + "</h5>";
+            html += "<div style='margin-bottom:4px;'><label>SignalK Path: <input name='hex_path_" + k + "' type='text' value='" + String(screen_configs[s].hex_path[c]) + "' style='width:80%'></label></div>";
+            html += "<div style='margin-bottom:4px;'><label>Description: <input name='hex_desc_" + k + "' type='text' maxlength='20' value='" + String(screen_configs[s].hex_desc[c]) + "' placeholder='from SignalK' style='width:180px'></label></div>";
+            html += "<div style='margin-bottom:4px;'><label>Font Size: <select name='hex_font_size_" + k + "'>";
+            html += "<option value='0'" + String(screen_configs[s].hex_font_size[c] == 0 ? " selected" : "") + ">Small (48pt)</option>";
+            html += "<option value='1'" + String(screen_configs[s].hex_font_size[c] == 1 ? " selected" : "") + ">Medium (72pt)</option>";
+            html += "</select></label></div>";
+            html += "<div style='margin-bottom:4px;'><label>Font Color: <input name='hex_font_color_" + k + "' type='color' value='" + String(screen_configs[s].hex_font_color[c][0] ? screen_configs[s].hex_font_color[c] : "#FFFFFF") + "'></label>";
+            html += "<label style='margin-left:16px;'>Unit: <input name='hex_unit_" + k + "' type='text' maxlength='7' value='" + String(screen_configs[s].hex_unit[c]) + "' placeholder='auto' style='width:70px'></label></div>";
+            html += "<div class='icon-section'><h5 style='margin:0 0 6px;'>Alarms</h5><div style='display:flex;gap:8px;flex-wrap:wrap;'>";
+            html += "<label>Low &lt; <input name='hex_low_" + k + "' type='number' step='any' value='" + String(screen_configs[s].hex_low[c]) + "' style='width:80px'></label> ";
+            html += "<label><input type='checkbox' name='hex_low_en_" + k + "'" + String(screen_configs[s].hex_low_en[c] ? " checked" : "") + "> Enable</label> ";
+            html += "<label>High &gt; <input name='hex_high_" + k + "' type='number' step='any' value='" + String(screen_configs[s].hex_high[c]) + "' style='width:80px'></label> ";
+            html += "<label><input type='checkbox' name='hex_high_en_" + k + "'" + String(screen_configs[s].hex_high_en[c] ? " checked" : "") + "> Enable</label></div></div>";
+            flushHtml();
+        }
+    }
+    html += "<p style='color:#aaa;font-size:0.9em;'>Font sizes are limited to Small and Medium: each cell is 240 x 160 px. About 6 characters fit at Small. Description: leave blank to use SignalK's description, or type a short one (up to 20 characters). Unit: leave blank to use the unit from SignalK, or type one (e.g. &deg;C, kn, V) for paths that don't send one; it changes only the label, not the value.</p>";
+    html += "</div>"; // End six-value config
     flushHtml();
 
     // ── Gauge config ─────────────────────────────────────────────────
@@ -1602,6 +1730,25 @@ void handle_save_gauges() {
                     // Do not force reboot on show_bottom changes; handle via hot-apply below.
                     screen_configs[s].show_bottom = new_sb;
                     
+                    // Save "Show this screen" (only when the form carried it)
+                    if (config_server.hasArg("showscreen_present_" + String(s))) {
+                        screen_configs[s].screen_hidden = config_server.hasArg("showscreen_" + String(s)) ? 0 : 1;
+                        Serial.printf("[SAVE] screen %d shown=%d\n", s, screen_configs[s].screen_hidden ? 0 : 1);
+                    }
+                    // Jump button label (drop characters that would break the page's HTML)
+                    if (config_server.hasArg("screenlabel_" + String(s))) {
+                        String lbl = config_server.arg("screenlabel_" + String(s));
+                        String clean;
+                        for (size_t i = 0; i < lbl.length() && clean.length() < sizeof(screen_configs[s].screen_label) - 1; i++) {
+                            char ch = lbl[i];
+                            if (ch == '\'' || ch == '"' || ch == '<' || ch == '>' || ch == '&' || (uint8_t)ch < 0x20) continue;
+                            clean += ch;
+                        }
+                        clean.trim();
+                        strncpy(screen_configs[s].screen_label, clean.c_str(), sizeof(screen_configs[s].screen_label) - 1);
+                        screen_configs[s].screen_label[sizeof(screen_configs[s].screen_label) - 1] = '\0';
+                    }
+
                     // Save display_type setting
                     String dtKey = "displaytype_" + String(s);
                     if (config_server.hasArg(dtKey)) {
@@ -1693,6 +1840,59 @@ void handle_save_gauges() {
                             screen_configs[s].buzzer[qalms[q].g][qalms[q].zl] = config_server.hasArg("quad_" + String(qalms[q].nm) + "_low_buz_"  + String(s)) ? 1 : 0;
                             if (config_server.hasArg(hk)) screen_configs[s].max[qalms[q].g][qalms[q].zh] = config_server.arg(hk).toFloat();
                             screen_configs[s].buzzer[qalms[q].g][qalms[q].zh] = config_server.hasArg("quad_" + String(qalms[q].nm) + "_high_buz_" + String(s)) ? 1 : 0;
+                        }
+                    }
+
+                    // Save six-value display settings — only for HEX screens (hidden
+                    // fields of other types are posted too and must not overwrite)
+                    if (screen_configs[s].display_type == DISPLAY_TYPE_HEX) {
+                        String bgk = "hex_bg_color_" + String(s);
+                        if (config_server.hasArg(bgk)) {
+                            strncpy(screen_configs[s].number_bg_color, config_server.arg(bgk).c_str(), 7);
+                            screen_configs[s].number_bg_color[7] = '\0';
+                        }
+                        for (int c = 0; c < 6; ++c) {
+                            String k = String(c) + "_" + String(s);
+                            if (config_server.hasArg("hex_path_" + k)) {
+                                strncpy(screen_configs[s].hex_path[c], config_server.arg("hex_path_" + k).c_str(), 127);
+                                screen_configs[s].hex_path[c][127] = '\0';
+                            }
+                            if (config_server.hasArg("hex_font_size_" + k)) {
+                                int fs = config_server.arg("hex_font_size_" + k).toInt();
+                                screen_configs[s].hex_font_size[c] = (fs == 1) ? 1 : 0;
+                            }
+                            if (config_server.hasArg("hex_font_color_" + k)) {
+                                strncpy(screen_configs[s].hex_font_color[c], config_server.arg("hex_font_color_" + k).c_str(), 7);
+                                screen_configs[s].hex_font_color[c][7] = '\0';
+                            }
+                            if (config_server.hasArg("hex_desc_" + k)) {
+                                String d = config_server.arg("hex_desc_" + k);
+                                String clean;
+                                for (size_t i = 0; i < d.length() && clean.length() < 20; i++) {
+                                    char ch = d[i];
+                                    if (ch == '\'' || ch == '"' || ch == '<' || ch == '>' || ch == '&' || (uint8_t)ch < 0x20) continue;
+                                    clean += ch;
+                                }
+                                clean.trim();
+                                strncpy(screen_configs[s].hex_desc[c], clean.c_str(), 23);
+                                screen_configs[s].hex_desc[c][23] = '\0';
+                            }
+                            if (config_server.hasArg("hex_unit_" + k)) {
+                                String u = config_server.arg("hex_unit_" + k);
+                                String clean;
+                                for (size_t i = 0; i < u.length() && clean.length() < 7; i++) {
+                                    char ch = u[i];
+                                    if (ch == '\'' || ch == '"' || ch == '<' || ch == '>' || ch == '&' || (uint8_t)ch < 0x20) continue;
+                                    clean += ch;
+                                }
+                                clean.trim();
+                                strncpy(screen_configs[s].hex_unit[c], clean.c_str(), 7);
+                                screen_configs[s].hex_unit[c][7] = '\0';
+                            }
+                            if (config_server.hasArg("hex_low_" + k))  screen_configs[s].hex_low[c]  = config_server.arg("hex_low_" + k).toFloat();
+                            if (config_server.hasArg("hex_high_" + k)) screen_configs[s].hex_high[c] = config_server.arg("hex_high_" + k).toFloat();
+                            screen_configs[s].hex_low_en[c]  = config_server.hasArg("hex_low_en_" + k) ? 1 : 0;
+                            screen_configs[s].hex_high_en[c] = config_server.hasArg("hex_high_en_" + k) ? 1 : 0;
                         }
                     }
 
@@ -2118,7 +2318,7 @@ void handle_save_gauges() {
         if (save_only >= 0) {
             g_screens_need_apply[save_only] = true;
         } else {
-            for (int i = 0; i < 5; i++) g_screens_need_apply[i] = true;
+            for (int i = 0; i < NUM_SCREENS; i++) g_screens_need_apply[i] = true;
         }
         skip_next_load_preferences = true;
 
@@ -2549,7 +2749,7 @@ void handle_needles_page() {
     html += "<form method='POST' action='/save-needles'>";
     // Screen/gauge selectors. Changing either reloads the page so the fields
     // show that needle's settings (otherwise Save would copy the old values).
-    static const char* const dtNames[] = {"Gauge","Single Value","Dual Value","Quad Value","Gauge + Value","Graph","Compass","Position","AIS","Anchor Alarm","Wind"};
+    static const char* const dtNames[] = {"Gauge","Single Value","Dual Value","Quad Value","Gauge + Value","Graph","Compass","Position","AIS","Anchor Alarm","Wind","Six Value"};
     const int dtCount = sizeof(dtNames) / sizeof(dtNames[0]);
     auto typeName = [&](int s) -> String {
         int t = screen_configs[s].display_type;
@@ -2858,6 +3058,9 @@ std::vector<String> get_signalk_paths_for_screen(int s) {
         case DISPLAY_TYPE_GAUGE_NUMBER:
             add(screen_configs[s].gauge_num_center_path);
             break;
+        case DISPLAY_TYPE_HEX:
+            for (int c = 0; c < 6; ++c) add(screen_configs[s].hex_path[c]);
+            break;
         case DISPLAY_TYPE_GRAPH:
             add(screen_configs[s].number_path);  // primary series uses number_path
             add(screen_configs[s].graph_path_2);
@@ -2957,6 +3160,17 @@ std::vector<String> get_all_signalk_paths() {
         }
     }
     
+    // Add six-value display paths
+    for (int s = 0; s < NUM_SCREENS; s++) {
+        for (int c = 0; c < 6; c++) {
+            String hp = String(screen_configs[s].hex_path[c]);
+            if (hp.length() > 0 && unique_paths.find(hp) == unique_paths.end()) {
+                unique_paths.insert(hp);
+                all_paths.push_back(hp);
+            }
+        }
+    }
+
     // Add gauge+number display center paths
     for (int s = 0; s < NUM_SCREENS; s++) {
         String center_path = String(screen_configs[s].gauge_num_center_path);

@@ -133,25 +133,11 @@ static float bearing_deg(float lat1, float lon1, float lat2, float lon2) {
 
 // ── Get screen parent object ─────────────────────────────────────────────────
 static lv_obj_t* get_screen_obj(int s) {
-    switch (s) {
-        case 0: return ui_Screen1;
-        case 1: return ui_Screen2;
-        case 2: return ui_Screen3;
-        case 3: return ui_Screen4;
-        case 4: return ui_Screen5;
-        default: return NULL;
-    }
+    return ui_screen_obj(s);
 }
 
 static lv_obj_t* get_bg_img_obj(int s) {
-    switch (s) {
-        case 0: return ui_RevTemp;
-        case 1: return ui_RevFuel;
-        case 2: return ui_TempExhaust;
-        case 3: return ui_FuelTemp;
-        case 4: return ui_OilTemp;
-        default: return NULL;
-    }
+    return (s >= 0 && s < NUM_SCREENS) ? ui_ScreenBgs[s] : NULL;
 }
 
 // ── Canvas helpers ───────────────────────────────────────────────────────────

@@ -26,11 +26,7 @@ static lv_color_t hex_to_lv_color(const char* hex, lv_color_t fallback) {
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 static lv_obj_t* screen_obj(int n) {
-    switch (n) {
-        case 0: return ui_Screen1; case 1: return ui_Screen2;
-        case 2: return ui_Screen3; case 3: return ui_Screen4;
-        case 4: return ui_Screen5; default: return NULL;
-    }
+    return ui_screen_obj(n);
 }
 
 // 0 = DD  : "51.503250° N"
@@ -96,24 +92,10 @@ void position_display_create(int n) {
     if (!scr) return;
 
     // Hide gauge/icon objects
-    extern lv_obj_t* ui_Needle;    extern lv_obj_t* ui_Needle2;
-    extern lv_obj_t* ui_Needle3;   extern lv_obj_t* ui_Needle4;
-    extern lv_obj_t* ui_Needle5;
-    extern lv_obj_t* ui_Lower_Needle;  extern lv_obj_t* ui_Lower_Needle2;
-    extern lv_obj_t* ui_Lower_Needle3; extern lv_obj_t* ui_Lower_Needle4;
-    extern lv_obj_t* ui_Lower_Needle5;
-    extern lv_obj_t* ui_TopIcon1; extern lv_obj_t* ui_TopIcon2;
-    extern lv_obj_t* ui_TopIcon3; extern lv_obj_t* ui_TopIcon4;
-    extern lv_obj_t* ui_TopIcon5;
-    extern lv_obj_t* ui_BottomIcon1; extern lv_obj_t* ui_BottomIcon2;
-    extern lv_obj_t* ui_BottomIcon3; extern lv_obj_t* ui_BottomIcon4;
-    extern lv_obj_t* ui_BottomIcon5;
-    lv_obj_t* tn[] = {ui_Needle,ui_Needle2,ui_Needle3,ui_Needle4,ui_Needle5};
-    lv_obj_t* bn[] = {ui_Lower_Needle,ui_Lower_Needle2,ui_Lower_Needle3,
-                      ui_Lower_Needle4,ui_Lower_Needle5};
-    lv_obj_t* ti[] = {ui_TopIcon1,ui_TopIcon2,ui_TopIcon3,ui_TopIcon4,ui_TopIcon5};
-    lv_obj_t* bi[] = {ui_BottomIcon1,ui_BottomIcon2,ui_BottomIcon3,
-                      ui_BottomIcon4,ui_BottomIcon5};
+    lv_obj_t** tn = ui_TopNeedles;
+    lv_obj_t** bn = ui_BottomNeedles;
+    lv_obj_t** ti = ui_TopIcons;
+    lv_obj_t** bi = ui_BottomIcons;
     if (tn[n]) lv_obj_add_flag(tn[n], LV_OBJ_FLAG_HIDDEN);
     if (bn[n]) lv_obj_add_flag(bn[n], LV_OBJ_FLAG_HIDDEN);
     if (ti[n]) lv_obj_add_flag(ti[n], LV_OBJ_FLAG_HIDDEN);

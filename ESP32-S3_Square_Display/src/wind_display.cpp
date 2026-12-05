@@ -85,11 +85,7 @@ static lv_point_t (*w_hull_pts)[N_HULL] = psram_array<lv_point_t[N_HULL]>(NUM_SC
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
 static lv_obj_t* screen_obj(int n) {
-    switch (n) {
-        case 0: return ui_Screen1;  case 1: return ui_Screen2;
-        case 2: return ui_Screen3;  case 3: return ui_Screen4;
-        case 4: return ui_Screen5;  default: return NULL;
-    }
+    return ui_screen_obj(n);
 }
 
 static lv_color_t parse_color(const char* hex, lv_color_t fallback) {
@@ -349,22 +345,10 @@ void wind_display_create(int n) {
     if (!scr) return;
 
     // Hide the gauge needles and icons on this screen
-    extern lv_obj_t* ui_Needle;    extern lv_obj_t* ui_Needle2;
-    extern lv_obj_t* ui_Needle3;   extern lv_obj_t* ui_Needle4;
-    extern lv_obj_t* ui_Needle5;
-    extern lv_obj_t* ui_Lower_Needle;  extern lv_obj_t* ui_Lower_Needle2;
-    extern lv_obj_t* ui_Lower_Needle3; extern lv_obj_t* ui_Lower_Needle4;
-    extern lv_obj_t* ui_Lower_Needle5;
-    extern lv_obj_t* ui_TopIcon1; extern lv_obj_t* ui_TopIcon2;
-    extern lv_obj_t* ui_TopIcon3; extern lv_obj_t* ui_TopIcon4;
-    extern lv_obj_t* ui_TopIcon5;
-    extern lv_obj_t* ui_BottomIcon1; extern lv_obj_t* ui_BottomIcon2;
-    extern lv_obj_t* ui_BottomIcon3; extern lv_obj_t* ui_BottomIcon4;
-    extern lv_obj_t* ui_BottomIcon5;
-    lv_obj_t* top_n[] = {ui_Needle,ui_Needle2,ui_Needle3,ui_Needle4,ui_Needle5};
-    lv_obj_t* bot_n[] = {ui_Lower_Needle,ui_Lower_Needle2,ui_Lower_Needle3,ui_Lower_Needle4,ui_Lower_Needle5};
-    lv_obj_t* top_i[] = {ui_TopIcon1,ui_TopIcon2,ui_TopIcon3,ui_TopIcon4,ui_TopIcon5};
-    lv_obj_t* bot_i[] = {ui_BottomIcon1,ui_BottomIcon2,ui_BottomIcon3,ui_BottomIcon4,ui_BottomIcon5};
+    lv_obj_t** top_n = ui_TopNeedles;
+    lv_obj_t** bot_n = ui_BottomNeedles;
+    lv_obj_t** top_i = ui_TopIcons;
+    lv_obj_t** bot_i = ui_BottomIcons;
     lv_obj_t* hide[] = { top_n[n], bot_n[n], top_i[n], bot_i[n] };
     for (lv_obj_t* o : hide) if (o) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);
 

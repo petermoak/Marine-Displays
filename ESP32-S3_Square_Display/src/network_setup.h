@@ -32,7 +32,7 @@ extern volatile bool g_pending_visual_apply;
 extern volatile bool g_error_screen_active;
 // Per-screen lazy re-apply flags: set when a save happens while the screen was
 // inactive; cleared when that screen becomes active and visuals are re-applied.
-extern volatile bool g_screens_need_apply[5];
+extern volatile bool g_screens_need_apply[NUM_SCREENS];
 // Timestamp (millis) when the config page was last opened. Used by the WS
 // watchdog in loop() to auto-resume if the user closes the browser without saving.
 extern unsigned long g_config_page_last_seen;

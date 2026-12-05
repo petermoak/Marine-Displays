@@ -6,6 +6,7 @@
 #include "ui.h"
 #include "ui_helpers.h"
 #include "ui_Settings.h"
+#include "screen_config_c_api.h"
 
 // Forward declare needle update helper (defined in main.cpp)
 void update_needles_for_screen(int screen_num);
@@ -16,7 +17,6 @@ void update_needles_for_screen(int screen_num);
 lv_obj_t *ui____initial_actions0;
 
 // Screen tracking
-static int ui_current_screen = 1;  // 1-5 for Screen1 through Screen5
 
 // IMAGES AND IMAGE SETS
 
@@ -39,104 +39,102 @@ void ui_init( void )
 lv_disp_t *dispp = lv_disp_get_default();
 lv_theme_t *theme = lv_theme_default_init(dispp, lv_palette_main(LV_PALETTE_BLUE), lv_palette_main(LV_PALETTE_RED), true, LV_FONT_DEFAULT);
 lv_disp_set_theme(dispp, theme);
-ui_Screen1_screen_init();
-ui_Screen2_screen_init();
-ui_Screen3_screen_init();
-ui_Screen4_screen_init();
-ui_Screen5_screen_init();
+for (int i = 0; i < NUM_SCREENS; i++) ui_screen_init(i);
 ui_Settings_screen_init();
 ui____initial_actions0 = lv_obj_create(NULL);
-lv_disp_load_scr( ui_Screen1);
+lv_disp_load_scr(ui_Screens[ui_first_visible_screen()]);
 }
 
 void ui_destroy( void )
-{ui_Screen1_screen_destroy();
-ui_Screen2_screen_destroy();
-ui_Screen3_screen_destroy();
-ui_Screen4_screen_destroy();
-ui_Screen5_screen_destroy();
+{
+    for (int i = 0; i < NUM_SCREENS; i++) ui_screen_destroy(i);
 }
 
-// Get the current screen number (1-5)
+bool ui_screen_visible(int idx)
+{
+    if (idx < 0 || idx >= NUM_SCREENS) return false;
+    if (!screen_configs[idx].screen_hidden) return true;
+    // Every screen hidden: keep screen 1
+    if (idx == 0) {
+        for (int i = 0; i < NUM_SCREENS; i++) if (!screen_configs[i].screen_hidden) return false;
+        return true;
+    }
+    return false;
+}
+
+int ui_first_visible_screen(void)
+{
+    for (int i = 0; i < NUM_SCREENS; i++) if (ui_screen_visible(i)) return i;
+    return 0;
+}
+
+// Index (0-based) of the active screen, or -1 if it is not a gauge screen.
+static int active_index(void)
+{
+    lv_obj_t *active = lv_scr_act();
+    for (int i = 0; i < NUM_SCREENS; i++) if (active == ui_Screens[i]) return i;
+    return -1;
+}
+
+// Get the current screen number (1..NUM_SCREENS)
 int ui_get_current_screen(void)
 {
-    lv_obj_t* active = lv_scr_act();
-    if (active == ui_Screen1) return 1;
-    if (active == ui_Screen2) return 2;
-    if (active == ui_Screen3) return 3;
-    if (active == ui_Screen4) return 4;
-    if (active == ui_Screen5) return 5;
-    return 1; // Default to screen 1
+    int i = active_index();
+    return i < 0 ? 1 : i + 1;
 }
 
-// Navigate to next screen (swipe left)
+// Shown screen after (step = +1) or before (step = -1) idx, wrapping round.
+static int step_visible(int idx, int step)
+{
+    if (idx < 0) idx = 0;
+    for (int n = 1; n <= NUM_SCREENS; n++) {
+        int i = ((idx + step * n) % NUM_SCREENS + NUM_SCREENS) % NUM_SCREENS;
+        if (ui_screen_visible(i)) return i;
+    }
+    return idx;
+}
+
+static void load_screen(int idx, lv_scr_load_anim_t anim, uint32_t time)
+{
+    lv_obj_t *target = ui_screen_obj(idx);
+    if (!target) return;
+    ui_nav_hide();
+    // Invalidate cached images before switching, so no stale image shows
+    lv_img_cache_invalidate_src(NULL);
+    // Objects on inactive screens may have had their dirty flags consumed
+    // without being drawn, so mark the whole incoming screen dirty.
+    lv_obj_invalidate(target);
+    // Needle values are applied by the main loop (every 100 ms) once the
+    // screen is active; doing it here raced with the load animation.
+    lv_scr_load_anim(target, anim, time, 0, false);
+}
+
+// Navigate to next shown screen (swipe left)
 void ui_next_screen(void)
 {
-    lv_obj_t* active = lv_scr_act();
-    lv_obj_t* next = NULL;
-    
-    if (active == ui_Screen1) next = ui_Screen2;
-    else if (active == ui_Screen2) next = ui_Screen3;
-    else if (active == ui_Screen3) next = ui_Screen4;
-    else if (active == ui_Screen4) next = ui_Screen5;
-    else if (active == ui_Screen5) next = ui_Screen1;
-    else next = ui_Screen1;
-    
-    if (next) {
-        // Invalidate all cached images before switching screens to prevent stale images
-        lv_img_cache_invalidate_src(NULL);
-        // Force full re-render of the incoming screen: objects created on inactive
-        // screens may have had their dirty flags consumed without actually being
-        // rendered, so we must re-mark the whole screen dirty before the animation.
-        lv_obj_invalidate(next);
-        lv_scr_load_anim(next, LV_SCR_LOAD_ANIM_MOVE_LEFT, 300, 0, false);
-        // Defer needle updates to the main loop (runs every 100ms)
-        // Calling update_needles_for_screen() here raced with LVGL screen
-        // load/animation and caused visual update issues. The periodic
-        // updater will apply the values once the new screen is active.
-    }
+    int cur = active_index();
+    int next = step_visible(cur, +1);
+    if (next != cur) load_screen(next, LV_SCR_LOAD_ANIM_MOVE_LEFT, 300);
 }
 
-// Navigate to previous screen (swipe right)
+// Navigate to previous shown screen (swipe right)
 void ui_prev_screen(void)
 {
-    lv_obj_t* active = lv_scr_act();
-    lv_obj_t* prev = NULL;
-    
-    if (active == ui_Screen1) prev = ui_Screen5;
-    else if (active == ui_Screen2) prev = ui_Screen1;
-    else if (active == ui_Screen3) prev = ui_Screen2;
-    else if (active == ui_Screen4) prev = ui_Screen3;
-    else if (active == ui_Screen5) prev = ui_Screen4;
-    else prev = ui_Screen1;
-    
-    if (prev) {
-        // Invalidate all cached images before switching screens to prevent stale images
-        lv_img_cache_invalidate_src(NULL);
-        // Force full re-render of the incoming screen (same reason as ui_next_screen)
-        lv_obj_invalidate(prev);
-        lv_scr_load_anim(prev, LV_SCR_LOAD_ANIM_MOVE_RIGHT, 300, 0, false);
-        // Defer needle updates to the main loop (runs every 100ms)
-        // Calling update_needles_for_screen() here raced with LVGL screen
-        // load/animation and caused visual update issues. The periodic
-        // updater will apply the values once the new screen is active.
-    }
+    int cur = active_index();
+    int prev = step_visible(cur, -1);
+    if (prev != cur) load_screen(prev, LV_SCR_LOAD_ANIM_MOVE_RIGHT, 300);
 }
 
-// Set the active screen directly (screen_num is 1-5)
+// Set the active screen directly (screen_num is 1..NUM_SCREENS)
 void ui_set_screen(int screen_num)
 {
-    lv_obj_t* target = NULL;
-    if (screen_num == 1) target = ui_Screen1;
-    else if (screen_num == 2) target = ui_Screen2;
-    else if (screen_num == 3) target = ui_Screen3;
-    else if (screen_num == 4) target = ui_Screen4;
-    else if (screen_num == 5) target = ui_Screen5;
-    else target = ui_Screen1;
+    int idx = screen_num - 1;
+    if (idx < 0 || idx >= NUM_SCREENS) idx = 0;
+    load_screen(idx, LV_SCR_LOAD_ANIM_NONE, 200);
+}
 
-    if (target) {
-        lv_img_cache_invalidate_src(NULL);
-        lv_obj_invalidate(target);
-        lv_scr_load_anim(target, LV_SCR_LOAD_ANIM_NONE, 200, 0, false);
-    }
+void ui_leave_hidden_screen(void)
+{
+    int i = active_index();
+    if (i >= 0 && !ui_screen_visible(i)) load_screen(ui_first_visible_screen(), LV_SCR_LOAD_ANIM_NONE, 200);
 }

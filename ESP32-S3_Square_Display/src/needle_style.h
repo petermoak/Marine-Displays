@@ -24,7 +24,7 @@ NeedleStyle get_needle_style(int screen, int gauge);
 // Apply style to a specific lv line object
 void apply_needle_style_to_obj(lv_obj_t* obj, int screen, int gauge);
 
-// Apply styles to all needle objects (ui_Needle, ui_Needle2, ...)
+// Apply styles to all needle objects (ui_TopNeedles / ui_BottomNeedles)
 void apply_all_needle_styles();
 
 // Persist settings via Preferences (namespace "settings") - helpers used by WebUI

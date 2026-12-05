@@ -103,14 +103,7 @@ static lv_color_t hex_to_lv_color(const char* hex) {
 
 // Get the screen object for a given screen number (0-4)
 static lv_obj_t* get_screen_obj(int screen_num) {
-    switch(screen_num) {
-        case 0: return ui_Screen1;
-        case 1: return ui_Screen2;
-        case 2: return ui_Screen3;
-        case 3: return ui_Screen4;
-        case 4: return ui_Screen5;
-        default: return NULL;
-    }
+    return ui_screen_obj(screen_num);
 }
 
 void graph_display_create(int screen_num) {
@@ -126,10 +119,10 @@ void graph_display_create(int screen_num) {
     graph_data_ensure_buffer(screen_num);
     
     // Hide gauge elements (needles and icons)
-    lv_obj_t* top_needles[] = {ui_Needle, ui_Needle2, ui_Needle3, ui_Needle4, ui_Needle5};
-    lv_obj_t* bottom_needles[] = {ui_Lower_Needle, ui_Lower_Needle2, ui_Lower_Needle3, ui_Lower_Needle4, ui_Lower_Needle5};
-    lv_obj_t* top_icons[] = {ui_TopIcon1, ui_TopIcon2, ui_TopIcon3, ui_TopIcon4, ui_TopIcon5};
-    lv_obj_t* bottom_icons[] = {ui_BottomIcon1, ui_BottomIcon2, ui_BottomIcon3, ui_BottomIcon4, ui_BottomIcon5};
+    lv_obj_t** top_needles = ui_TopNeedles;
+    lv_obj_t** bottom_needles = ui_BottomNeedles;
+    lv_obj_t** top_icons = ui_TopIcons;
+    lv_obj_t** bottom_icons = ui_BottomIcons;
     
     if (top_needles[screen_num]) lv_obj_add_flag(top_needles[screen_num], LV_OBJ_FLAG_HIDDEN);
     if (bottom_needles[screen_num]) lv_obj_add_flag(bottom_needles[screen_num], LV_OBJ_FLAG_HIDDEN);

@@ -4,6 +4,7 @@
 #include "number_display.h"
 #include "dual_number_display.h"
 #include "quad_number_display.h"
+#include "hex_number_display.h"
 #include "gauge_number_display.h"
 #include "ui_Settings.h"
 #include "graph_display.h"
@@ -28,7 +29,7 @@ extern "C" void mark_position_display_destroyed(int screen_num);
 // Forward declaration for update function in main.cpp
 extern "C" void force_update_number_display(int screen_num);
 // Per-screen lazy-apply flags (defined in network_setup.cpp)
-extern volatile bool g_screens_need_apply[5];
+extern volatile bool g_screens_need_apply[NUM_SCREENS];
 
 // Forward declarations for embedded image fallbacks (provided by SquareLine ui.h)
 extern const char *ui_img_rev_counter_png;
@@ -38,25 +39,11 @@ extern const char *ui_img_fuel_temp_png;
 extern const char *ui_img_oil_temp_png;
 
 static lv_obj_t *get_screen_obj(int s) {
-    switch (s) {
-        case 0: return ui_Screen1;
-        case 1: return ui_Screen2;
-        case 2: return ui_Screen3;
-        case 3: return ui_Screen4;
-        case 4: return ui_Screen5;
-        default: return NULL;
-    }
+    return ui_screen_obj(s);
 }
 
 static lv_obj_t *get_background_img_obj_for_screen(int s) {
-    switch (s) {
-        case 0: return ui_RevTemp;
-        case 1: return ui_RevFuel;
-        case 2: return ui_TempExhaust;
-        case 3: return ui_FuelTemp;
-        case 4: return ui_OilTemp;
-        default: return NULL;
-    }
+    return (s >= 0 && s < NUM_SCREENS) ? ui_ScreenBgs[s] : NULL;
 }
 
 // Return a fallback background source for a screen.
@@ -67,47 +54,19 @@ static const void *get_fallback_bg_for_screen(int s) {
 }
 
 static lv_obj_t *get_top_icon_obj_for_screen(int s) {
-    switch (s) {
-        case 0: return ui_TopIcon1;
-        case 1: return ui_TopIcon2;
-        case 2: return ui_TopIcon3;
-        case 3: return ui_TopIcon4;
-        case 4: return ui_TopIcon5;
-        default: return NULL;
-    }
+    return (s >= 0 && s < NUM_SCREENS) ? ui_TopIcons[s] : NULL;
 }
 
 static lv_obj_t *get_bottom_icon_obj_for_screen(int s) {
-    switch (s) {
-        case 0: return ui_BottomIcon1;
-        case 1: return ui_BottomIcon2;
-        case 2: return ui_BottomIcon3;
-        case 3: return ui_BottomIcon4;
-        case 4: return ui_BottomIcon5;
-        default: return NULL;
-    }
+    return (s >= 0 && s < NUM_SCREENS) ? ui_BottomIcons[s] : NULL;
 }
 
 static lv_obj_t *get_upper_needle_obj_for_screen(int s) {
-    switch (s) {
-        case 0: return ui_Needle;
-        case 1: return ui_Needle2;
-        case 2: return ui_Needle3;
-        case 3: return ui_Needle4;
-        case 4: return ui_Needle5;
-        default: return NULL;
-    }
+    return (s >= 0 && s < NUM_SCREENS) ? ui_TopNeedles[s] : NULL;
 }
 
 static lv_obj_t *get_lower_needle_obj_for_screen(int s) {
-    switch (s) {
-        case 0: return ui_Lower_Needle;
-        case 1: return ui_Lower_Needle2;
-        case 2: return ui_Lower_Needle3;
-        case 3: return ui_Lower_Needle4;
-        case 4: return ui_Lower_Needle5;
-        default: return NULL;
-    }
+    return (s >= 0 && s < NUM_SCREENS) ? ui_BottomNeedles[s] : NULL;
 }
 
 // Apply the background for a single screen. Returns true if object exists and update attempted.
@@ -205,6 +164,7 @@ bool apply_screen_visuals_for_one(int s) {
         if (t != DISPLAY_TYPE_POSITION) { position_display_destroy(s); mark_position_display_destroyed(s + 1); }
         if (t != DISPLAY_TYPE_AIS)      ais_display_destroy(s);
         if (t != DISPLAY_TYPE_ANCHOR)   anchor_display_destroy(s);
+        if (t != DISPLAY_TYPE_HEX)      hex_number_display_destroy(s);
     }
     {
         bool a = apply_background_for_screen(s);
@@ -274,6 +234,25 @@ bool apply_screen_visuals_for_one(int s) {
                 screen_configs[s].quad_br_font_size, screen_configs[s].quad_br_font_color,
                 (strcmp(screen_configs[s].background_path, "Custom Color") == 0) ? screen_configs[s].number_bg_color : "");
             Serial.printf("[APPLY_ONE] s=%d QUAD created, invalidating screen\n", s);
+            lv_obj_invalidate(get_screen_obj(s));
+            any = true;
+        } else if (screen_configs[s].display_type == DISPLAY_TYPE_HEX) {
+            Serial.printf("[APPLY_ONE] s=%d → HEX\n", s);
+            number_display_destroy(s);
+            dual_number_display_destroy(s);
+            quad_number_display_destroy(s);
+            gauge_number_display_destroy(s);
+            graph_display_destroy(s);
+            lv_obj_t *upper_needle = get_upper_needle_obj_for_screen(s);
+            lv_obj_t *lower_needle = get_lower_needle_obj_for_screen(s);
+            if (upper_needle) lv_obj_add_flag(upper_needle, LV_OBJ_FLAG_HIDDEN);
+            if (lower_needle) lv_obj_add_flag(lower_needle, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_t *top_icon = get_top_icon_obj_for_screen(s);
+            lv_obj_t *bot_icon = get_bottom_icon_obj_for_screen(s);
+            if (top_icon) lv_obj_add_flag(top_icon, LV_OBJ_FLAG_HIDDEN);
+            if (bot_icon) lv_obj_add_flag(bot_icon, LV_OBJ_FLAG_HIDDEN);
+            hex_number_display_create(s,
+                (strcmp(screen_configs[s].background_path, "Custom Color") == 0) ? screen_configs[s].number_bg_color : "");
             lv_obj_invalidate(get_screen_obj(s));
             any = true;
         } else if (screen_configs[s].display_type == DISPLAY_TYPE_GAUGE_NUMBER) {

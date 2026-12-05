@@ -10,13 +10,7 @@
 
 static uint8_t v4_slider_to_pwm(uint16_t slider_val);
 
-extern lv_obj_t *ui_Screen1;  // Reference to main screen
-extern lv_obj_t *ui_Screen2;
-extern lv_obj_t *ui_Screen3;
-extern lv_obj_t *ui_Screen4;
-extern lv_obj_t *ui_Screen5;
-
-// Get current screen number (1-5)
+// Get current screen number (1..NUM_SCREENS)
 extern "C" int ui_get_current_screen(void);
 
 // Track which screen opened settings so we can return to it
@@ -48,7 +42,8 @@ uint16_t buzzer_cooldown_sec = 60; // default 60s
 
 // Brightness level: 0=Normal, 1=Dim, 2=Night, 3=Night+
 uint8_t brightness_level = 0;
-static lv_obj_t *night_overlays[6] = {NULL}; // 0-4 = Screen1-5, 5 = Settings
+#define NUM_OVERLAYS (NUM_SCREENS + 1)
+static lv_obj_t *night_overlays[NUM_OVERLAYS] = {NULL}; // one per screen, last = Settings
 static lv_obj_t *ui_BrightnessDrop = NULL;
 static lv_obj_t *ui_BrightnessLevelLabel = NULL;
 static lv_obj_t *ui_BrightnessSliderWidget = NULL;  // brightness slider (both V3 and V4)
@@ -293,7 +288,7 @@ extern "C" void update_settings_values(void)
 // Event handler for back button (swipe up)
 static void back_button_event_cb(lv_event_t *e)
 {
-    lv_scr_load_anim(ui_Screen1, LV_SCR_LOAD_ANIM_MOVE_TOP, 300, 0, false);
+    lv_scr_load_anim(ui_Screens[ui_first_visible_screen()], LV_SCR_LOAD_ANIM_MOVE_TOP, 300, 0, false);
 }
 
 // Event handler for swipe up gesture - manual detection
@@ -324,14 +319,10 @@ static void swipe_up_event_cb(lv_event_t *e)
         // Check for upward swipe (delta_y < -50 and mostly vertical)
         if (delta_y < -50 && abs(delta_y) > abs(delta_x)) {
             // Return to the screen that was active before settings opened
-            lv_obj_t* target_screen = ui_Screen1;  // Default to Screen1
-            switch(previous_screen_before_settings) {
-                case 1: target_screen = ui_Screen1; break;
-                case 2: target_screen = ui_Screen2; break;
-                case 3: target_screen = ui_Screen3; break;
-                case 4: target_screen = ui_Screen4; break;
-                case 5: target_screen = ui_Screen5; break;
-            }
+            // (or the first shown screen if that one has since been hidden)
+            int idx = previous_screen_before_settings - 1;
+            if (!ui_screen_visible(idx)) idx = ui_first_visible_screen();
+            lv_obj_t* target_screen = ui_Screens[idx];
             lv_scr_load_anim(target_screen, LV_SCR_LOAD_ANIM_MOVE_TOP, 300, 0, false);
         }
         
@@ -378,15 +369,24 @@ static void apply_overlay_style(lv_obj_t *overlay, uint8_t level) {
 }
 
 extern "C" void night_mode_init_overlays(void) {
-    lv_obj_t *screens[6] = {ui_Screen1, ui_Screen2, ui_Screen3,
-                             ui_Screen4, ui_Screen5, ui_Settings};
-    for (int i = 0; i < 6; i++) {
+    lv_obj_t *screens[NUM_OVERLAYS];
+    for (int i = 0; i < NUM_SCREENS; i++) screens[i] = ui_Screens[i];
+    screens[NUM_SCREENS] = ui_Settings;
+    for (int i = 0; i < NUM_OVERLAYS; i++) {
         if (screens[i] && !night_overlays[i]) {
             night_overlays[i] = create_night_overlay(screens[i]);
         }
     }
     if (brightness_level > 0) {
         set_brightness_level(brightness_level);
+    }
+}
+
+extern "C" void night_mode_raise_overlay(lv_obj_t *scr) {
+    for (int i = 0; i < NUM_OVERLAYS; i++) {
+        if (night_overlays[i] && lv_obj_get_parent(night_overlays[i]) == scr) {
+            lv_obj_move_foreground(night_overlays[i]);
+        }
     }
 }
 
@@ -483,7 +483,7 @@ extern "C" void set_brightness_level(uint8_t level) {
             // Overlay opacity: slider 109→10 → light to heavy red
             // Map slider_val 10-109 to opacity 30-230
             uint8_t opa = (uint8_t)(230 - ((slider_val - 10) * 200 / 99));
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < NUM_OVERLAYS; i++) {
                 if (night_overlays[i]) {
                     lv_obj_set_style_bg_color(night_overlays[i], lv_color_make(40, 0, 0), 0);
                     lv_obj_set_style_bg_opa(night_overlays[i], opa, 0);
@@ -493,7 +493,7 @@ extern "C" void set_brightness_level(uint8_t level) {
             }
         } else {
             // Hide red overlays
-            for (int i = 0; i < 6; i++) {
+            for (int i = 0; i < NUM_OVERLAYS; i++) {
                 if (night_overlays[i]) {
                     lv_obj_add_flag(night_overlays[i], LV_OBJ_FLAG_HIDDEN);
                 }
@@ -523,7 +523,7 @@ extern "C" void set_brightness_level(uint8_t level) {
         // V3: use overlay-based 4-step dimming (level 0-3)
         if (level > 3) level = 0;
         brightness_level = level;
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < NUM_OVERLAYS; i++) {
             if (night_overlays[i]) {
                 if (level > 0) {
                     apply_overlay_style(night_overlays[i], level);

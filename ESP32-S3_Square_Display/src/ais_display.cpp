@@ -57,7 +57,7 @@ static lv_obj_t*   a_cog_lbl[NUM_SCREENS]   = {};
 static lv_obj_t*   a_tgt_lbl[NUM_SCREENS]   = {};
 static lv_obj_t*   a_north[NUM_SCREENS]     = {};
 static lv_obj_t*   a_ring[NUM_SCREENS][AIS_MAX_RINGS] = {};
-static int         a_ring_range[NUM_SCREENS] = {-1,-1,-1,-1,-1};
+static int         a_ring_range[NUM_SCREENS];   // -1 at start (AisArrayInit)
 static lv_obj_t*   a_zoom_btn[NUM_SCREENS][2] = {};   // [0] = -, [1] = +
 // Range changed on the display: saved when the AIS screen is left (saving to
 // internal flash briefly glitches the picture, so not while it's being watched),
@@ -74,19 +74,24 @@ static lv_point_t (*a_tgt_pts)[AIS_MAX_TARGETS][4] = psram_array<lv_point_t[AIS_
 // ─── Redraw state (module scope so create() can force a redraw) ──────────────
 static unsigned long a_last_redraw[NUM_SCREENS] = {};
 static uint32_t      a_prev_gen[NUM_SCREENS]    = {};
-static float         a_prev_cog[NUM_SCREENS]    = {NAN,NAN,NAN,NAN,NAN};
-static float         a_prev_sog[NUM_SCREENS]    = {NAN,NAN,NAN,NAN,NAN};
-static float         a_prev_hdg[NUM_SCREENS]    = {NAN,NAN,NAN,NAN,NAN};
-static float         a_prev_lat[NUM_SCREENS]    = {NAN,NAN,NAN,NAN,NAN};
-static float         a_prev_lon[NUM_SCREENS]    = {NAN,NAN,NAN,NAN,NAN};
+static float         a_prev_cog[NUM_SCREENS];
+static float         a_prev_sog[NUM_SCREENS];
+static float         a_prev_hdg[NUM_SCREENS];
+static float         a_prev_lat[NUM_SCREENS];
+static float         a_prev_lon[NUM_SCREENS];
+// Starting values for the per-screen arrays above (runs before setup()).
+static struct AisArrayInit {
+    AisArrayInit() {
+        for (int i = 0; i < NUM_SCREENS; i++) {
+            a_ring_range[i] = -1;
+            a_prev_cog[i] = a_prev_sog[i] = a_prev_hdg[i] = a_prev_lat[i] = a_prev_lon[i] = NAN;
+        }
+    }
+} s_ais_array_init;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 static lv_obj_t* screen_obj(int n) {
-    switch (n) {
-        case 0: return ui_Screen1;  case 1: return ui_Screen2;
-        case 2: return ui_Screen3;  case 3: return ui_Screen4;
-        case 4: return ui_Screen5;  default: return NULL;
-    }
+    return ui_screen_obj(n);
 }
 
 static lv_color_t parse_color(const char* hex) {
@@ -319,24 +324,10 @@ void ais_display_create(int n) {
     if (!scr) return;
 
     // Hide gauge needles and icons (same pattern as compass_display)
-    extern lv_obj_t* ui_Needle;    extern lv_obj_t* ui_Needle2;
-    extern lv_obj_t* ui_Needle3;   extern lv_obj_t* ui_Needle4;
-    extern lv_obj_t* ui_Needle5;
-    extern lv_obj_t* ui_Lower_Needle;  extern lv_obj_t* ui_Lower_Needle2;
-    extern lv_obj_t* ui_Lower_Needle3; extern lv_obj_t* ui_Lower_Needle4;
-    extern lv_obj_t* ui_Lower_Needle5;
-    extern lv_obj_t* ui_TopIcon1; extern lv_obj_t* ui_TopIcon2;
-    extern lv_obj_t* ui_TopIcon3; extern lv_obj_t* ui_TopIcon4;
-    extern lv_obj_t* ui_TopIcon5;
-    extern lv_obj_t* ui_BottomIcon1; extern lv_obj_t* ui_BottomIcon2;
-    extern lv_obj_t* ui_BottomIcon3; extern lv_obj_t* ui_BottomIcon4;
-    extern lv_obj_t* ui_BottomIcon5;
-    lv_obj_t* top_n[] = {ui_Needle,ui_Needle2,ui_Needle3,ui_Needle4,ui_Needle5};
-    lv_obj_t* bot_n[] = {ui_Lower_Needle,ui_Lower_Needle2,ui_Lower_Needle3,
-                         ui_Lower_Needle4,ui_Lower_Needle5};
-    lv_obj_t* top_i[] = {ui_TopIcon1,ui_TopIcon2,ui_TopIcon3,ui_TopIcon4,ui_TopIcon5};
-    lv_obj_t* bot_i[] = {ui_BottomIcon1,ui_BottomIcon2,ui_BottomIcon3,
-                         ui_BottomIcon4,ui_BottomIcon5};
+    lv_obj_t** top_n = ui_TopNeedles;
+    lv_obj_t** bot_n = ui_BottomNeedles;
+    lv_obj_t** top_i = ui_TopIcons;
+    lv_obj_t** bot_i = ui_BottomIcons;
     if (top_n[n]) lv_obj_add_flag(top_n[n], LV_OBJ_FLAG_HIDDEN);
     if (bot_n[n]) lv_obj_add_flag(bot_n[n], LV_OBJ_FLAG_HIDDEN);
     if (top_i[n]) lv_obj_add_flag(top_i[n], LV_OBJ_FLAG_HIDDEN);

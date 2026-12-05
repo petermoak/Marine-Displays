@@ -78,17 +78,10 @@ void apply_needle_style_to_obj(lv_obj_t* obj, int screen, int gauge) {
 }
 
 void apply_all_needle_styles() {
-    // Top needles: ui_Needle (screen 0), ui_Needle2 (screen1)...
-    apply_needle_style_to_obj(ui_Needle, 0, 0);
-    apply_needle_style_to_obj(ui_Lower_Needle, 0, 1);
-    apply_needle_style_to_obj(ui_Needle2, 1, 0);
-    apply_needle_style_to_obj(ui_Lower_Needle2, 1, 1);
-    apply_needle_style_to_obj(ui_Needle3, 2, 0);
-    apply_needle_style_to_obj(ui_Lower_Needle3, 2, 1);
-    apply_needle_style_to_obj(ui_Needle4, 3, 0);
-    apply_needle_style_to_obj(ui_Lower_Needle4, 3, 1);
-    apply_needle_style_to_obj(ui_Needle5, 4, 0);
-    apply_needle_style_to_obj(ui_Lower_Needle5, 4, 1);
+    for (int i = 0; i < NUM_SCREENS; i++) {
+        apply_needle_style_to_obj(ui_TopNeedles[i], i, 0);
+        apply_needle_style_to_obj(ui_BottomNeedles[i], i, 1);
+    }
 }
 
 void save_needle_style_from_args(int screen, int gauge, const String& color, uint16_t width, int16_t inner, int16_t outer, uint16_t cx, uint16_t cy, bool rounded, bool gradient, bool fg) {

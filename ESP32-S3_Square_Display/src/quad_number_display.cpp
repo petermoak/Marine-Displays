@@ -25,14 +25,7 @@ static lv_obj_t* quad_containers[NUM_SCREENS] = {nullptr};
 
 // Get the screen object for a given screen number (0-4)
 static lv_obj_t* get_screen_obj(int screen_num) {
-    switch(screen_num) {
-        case 0: return ui_Screen1;
-        case 1: return ui_Screen2;
-        case 2: return ui_Screen3;
-        case 3: return ui_Screen4;
-        case 4: return ui_Screen5;
-        default: return nullptr;
-    }
+    return ui_screen_obj(screen_num);
 }
 
 // Previous values for change detection

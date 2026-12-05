@@ -4,12 +4,15 @@
 
 #include "calibration_types.h" // For GaugeCalibrationPoint
 #include <stdint.h>
+#include <stddef.h>
 
 // Avoid including C++-heavy headers here (UI C files include this header).
-// If `NUM_SCREENS` is not defined by the build, default to 5.
+// Number of screens. Keep in step with signalk_config.h.
+// Configs saved by older firmware had 5 screens (LEGACY_NUM_SCREENS).
 #ifndef NUM_SCREENS
-#define NUM_SCREENS 5
+#define NUM_SCREENS 8
 #endif
+#define LEGACY_NUM_SCREENS 5
 
 #ifdef __cplusplus
 extern "C" {
@@ -27,7 +30,8 @@ typedef enum {
         DISPLAY_TYPE_POSITION = 7,    // Lat/Lon + UTC time display
         DISPLAY_TYPE_AIS = 8,         // AIS radar display
         DISPLAY_TYPE_ANCHOR = 9,      // Anchor alarm with map view
-        DISPLAY_TYPE_WIND = 10        // Wind: apparent/true wind and drift
+        DISPLAY_TYPE_WIND = 10,       // Wind: apparent/true wind and drift
+        DISPLAY_TYPE_HEX = 11         // Six number display (2 x 3)
 } DisplayType;
 
 // Number display background type (uses bg_image field)
@@ -110,8 +114,28 @@ typedef struct {
 	char pos_latlon_color[8];         // #RRGGBB for lat/lon value text
 	char pos_time_color[8];           // #RRGGBB for time label text
 	char pos_divider_color[8];        // #RRGGBB for divider lines
-	// Add more fields as needed
+	// ---- Fields below were added after the 5-screen firmware. ----
+	// Configs saved before them are shorter; loading copies the saved bytes
+	// and leaves these at their defaults. Only ever add fields at the end.
+	uint8_t screen_hidden;            // 1 = left out of swipe, auto-scroll and jump buttons
+	// Six-value display (DISPLAY_TYPE_HEX): 2 across x 3 down.
+	// Cell order: 0 top-left, 1 top-right, 2 middle-left, 3 middle-right,
+	// 4 bottom-left, 5 bottom-right. Background uses number_bg_color.
+	char hex_path[6][128];            // Signal K path per cell
+	uint8_t hex_font_size[6];         // NumberFontSize (Small or Medium only)
+	char hex_font_color[6][8];        // #RRGGBB per cell
+	float hex_low[6];                 // low alarm threshold
+	float hex_high[6];                // high alarm threshold
+	uint8_t hex_low_en[6];            // 1 = low alarm on
+	uint8_t hex_high_en[6];           // 1 = high alarm on
+	char screen_label[13];            // jump button label (e.g. "Temps"); "" = screen number
+	char hex_unit[6][8];              // six-value unit label per cell; "" = from SignalK
+	char hex_desc[6][24];             // six-value description per cell; "" = from SignalK
+	// Add more fields as needed (at the end)
 } __attribute__((packed)) ScreenConfig;
+
+// Size of a ScreenConfig as saved by firmware before screen_hidden was added.
+#define SCREEN_CONFIG_LEGACY_SIZE (offsetof(ScreenConfig, screen_hidden))
 
 // Expose the screen_configs array (NUM_SCREENS entries, in PSRAM) to C files
 extern ScreenConfig* screen_configs;

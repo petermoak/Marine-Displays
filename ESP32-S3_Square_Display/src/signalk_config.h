@@ -8,9 +8,9 @@
 #include <freertos/task.h>
 
 // Number of screens and parameters
-#define NUM_SCREENS 5
+#define NUM_SCREENS 8   // keep in step with include/screen_config_c_api.h
 #define PARAMS_PER_SCREEN 2
-#define TOTAL_PARAMS (NUM_SCREENS * PARAMS_PER_SCREEN)  // 10 total
+#define TOTAL_PARAMS (NUM_SCREENS * PARAMS_PER_SCREEN)
 
 // Global array to hold all sensor values (10 parameters)
 extern float g_sensor_values[TOTAL_PARAMS];
